@@ -11,6 +11,11 @@ const ROOT = path.join(__dirname, '..'), TEST = '/workspace/repcam-test', OUT = 
 const CHROME = process.env.CHROME || '/usr/bin/google-chrome';
 const argv = process.argv.slice(2), cmd = argv[0], flag = (n, d) => { const i = argv.indexOf(n); return i < 0 ? d : (argv[i + 1] ?? true); };
 const has = n => argv.includes(n), pos = argv.slice(1).filter((a, i, A) => !a.startsWith('--') && !(A[i - 1] || '').startsWith('--'));
+// v8.53: all landmark data, eval/real and the y4m fake-camera clips were deleted on purpose (Rune 30.11: «Slett det vi har»), so the
+// app learns from fresh teach-mode clips. Data-dependent commands report SKIP (exit 0) until new data exists instead of crashing.
+const HAS_EVAL = fs.existsSync(path.join(ROOT, 'eval/real/run.js')) && fs.existsSync(path.join(ROOT, 'eval/real/manifest.json'));
+const skipNoData = what => { console.log(`SKIP ${what}: ingen strekdata ennå (eval/real slettet 30.11). Kjør enhetstester + tests/e2e-teach.js.`); process.exit(0); };
+const fakeFile = f => fs.existsSync(f) ? ['--use-file-for-fake-video-capture=' + f] : []; // v8.53: y4m deleted -> Chrome's built-in fake camera
 const pw = () => { try { return require('playwright-core'); } catch { return require(path.join(TEST, 'node_modules/playwright-core')); } };
 
 function doctor() {
@@ -18,10 +23,11 @@ function doctor() {
   c(+process.versions.node.split('.')[0] >= 18, 'node ' + process.version);
   let p = null; try { p = pw(); } catch {} c(!!p, 'playwright-core');
   c(fs.existsSync(CHROME), 'chrome ' + CHROME);
-  for (const y of ['rune-bench.y4m', 'rune-pullups.y4m']) c(fs.existsSync(path.join(TEST, y)), 'fake camera ' + y);
-  const man = JSON.parse(fs.readFileSync(path.join(ROOT, 'eval/real/manifest.json')));
-  const miss = man.filter(e => !fs.existsSync(path.join(ROOT, 'eval/real', (e.lm || e.id) + '.lm.json')));
-  c(!miss.length, `eval/real: ${man.length} cases, landmarks ${miss.length ? 'missing ' + miss.map(e => e.id) : 'all present'}`);
+  for (const y of ['rune-bench.y4m', 'rune-pullups.y4m']) if (fs.existsSync(path.join(TEST, y))) c(true, 'fake camera ' + y); else console.log('skip fake camera ' + y + ' (deleted 30.11; y4m commands unavailable)');
+  if (HAS_EVAL) { const man = JSON.parse(fs.readFileSync(path.join(ROOT, 'eval/real/manifest.json')));
+    const miss = man.filter(e => !fs.existsSync(path.join(ROOT, 'eval/real', (e.lm || e.id) + '.lm.json')));
+    c(!miss.length, `eval/real: ${man.length} cases, landmarks ${miss.length ? 'missing ' + miss.map(e => e.id) : 'all present'}`); }
+  else console.log('skip eval/real: no landmark data yet (deleted 30.11) — replay/gate report SKIP');
   const v = (fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8').match(/APP_VERSION = '([\d.]+)'/) || [])[1];
   const iv = [...new Set(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/\?v=[\d.]+/g))];
   c(iv.length === 1 && iv[0] === '?v=' + v, `APP_VERSION ${v}, index.html cache-bust ${iv}`);
@@ -32,6 +38,7 @@ function doctor() {
 }
 
 function replay() {
+  if (!HAS_EVAL) skipNoData('replay');
   const R = require(path.join(ROOT, 'eval/real/run.js')), tier = flag('--tier', null);
   const man = R.man().filter(e => tier ? e.tier === tier : pos.includes(e.id) || pos.some(p => e.id.startsWith(p)));
   if (!man.length) { console.error('no cases match ' + (tier || pos.join(' '))); process.exit(2); }
@@ -55,13 +62,14 @@ function serve() { // tiny static server for the repo (no deps)
 async function app() {
   const target = pos[0]; if (!target) { console.error('usage: app <caseId|clip.y4m>'); process.exit(2); }
   const isY4m = /\.y4m$/.test(target), y4m = isY4m ? (fs.existsSync(target) ? target : path.join(TEST, target)) : path.join(TEST, 'rune-bench.y4m');
+  if (!isY4m && !HAS_EVAL) skipNoData('app <caseId>'); if (!fs.existsSync(y4m)) { console.log('SKIP app: fake camera ' + y4m + ' missing (deleted 30.11)'); process.exit(0); }
   let e = null; if (!isY4m) { const R = require(path.join(ROOT, 'eval/real/run.js')); e = R.man().find(x => x.id === target || x.id.startsWith(target)); if (!e) { console.error('unknown case ' + target); process.exit(2); } }
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19), tag = (e ? e.id : path.basename(y4m, '.y4m')) + '-' + stamp;
   if (has('--dry-run')) { console.log(`dry-run: would serve ${flag('--url', 'local repo')} with fake camera ${y4m}${e ? ', feed landmarks of ' + e.id : ''}, write ${OUT}${tag}.png/.json. Uses a throwaway browser profile; nothing is uploaded (feedback upload disabled).`); return; }
   fs.mkdirSync(OUT, { recursive: true });
   const srv = flag('--url', null) ? null : await serve(), URL0 = flag('--url', null) || `http://127.0.0.1:${srv.address().port}/`;
   const { chromium, devices } = pw(), errs = [];
-  const b = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + y4m, '--enable-unsafe-swiftshader'] });
+  const b = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...fakeFile(y4m), '--enable-unsafe-swiftshader'] });
   try {
     const ctx = await b.newContext({ ...devices['iPhone 13'], permissions: ['camera'] });
     // throwaway profile: onboarded, Norwegian, short autosave for camera clips, feedback off; virtual clock so landmark replay can run faster than real time
@@ -124,7 +132,7 @@ async function resume() {
   const y4m = path.join(TEST, pos[0] || 'rune-bench.y4m'), stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const srv = flag('--url', null) ? null : await serve(), URL0 = flag('--url', null) || `http://127.0.0.1:${srv.address().port}/`;
   const { chromium, devices } = pw(), errs = [];
-  const b = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + y4m, '--enable-unsafe-swiftshader'] });
+  const b = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...fakeFile(y4m), '--enable-unsafe-swiftshader'] });
   try {
     const dev = devices['iPhone 13'], ctx = await b.newContext({ ...dev, permissions: ['camera'] });
     await ctx.addInitScript(() => { if (!sessionStorage.seeded) { sessionStorage.seeded = 1; localStorage.clear(); Object.entries({ 'repcam.onboarded': '1', 'repcam.profile': '{"name":"Verify"}', 'repcam.lang': 'nb', 'repcam.feedback': '0' }).forEach(([k, v]) => localStorage.setItem(k, v)); }
@@ -173,7 +181,7 @@ async function queue() {
   const b = await chromium.launch({ executablePath: CHROME, headless: true });
   try {
     const ctx = await b.newContext({ ...devices['iPhone 13'] }); let up = false; const netIp = { v: '84.20.1.5' }, netTrusted = new Map(); /* v8.29 mock: public IP → trusted */
-    await ctx.addInitScript(() => { if (!sessionStorage.seeded) { sessionStorage.seeded = 1; localStorage.clear(); Object.entries({ 'repcam.onboarded': '1', 'repcam.profile': '{"name":"Verify"}', 'repcam.lang': 'nb', 'repcam.fb.on': '1', 'repcam.fb.netTest': 'wifi' }).forEach(([k, v]) => localStorage.setItem(k, v)); } });
+    await ctx.addInitScript(() => { if (!sessionStorage.seeded) { sessionStorage.seeded = 1; localStorage.clear(); Object.entries({ 'repcam.onboarded': '1', 'repcam.profile': '{"name":"Verify"}', 'repcam.lang': 'nb', 'repcam.fb.on': '1', 'repcam.teach.on': '1', 'repcam.fb.netTest': 'wifi' }).forEach(([k, v]) => localStorage.setItem(k, v)); } });
     await ctx.route(u => /workers\.dev|dropbox|strava\.com/i.test(u.hostname), r => { const u = r.request().url(); if (!/\/fb\//.test(u)) return r.abort(); if (/\/fb\/net\//.test(u)) { const b = JSON.parse(r.request().postData() || '{}'), h = 'h' + netIp.v, w = u.replace(/.*\/fb\/net\//, ''); if (w === 'trust') netTrusted.set(h, b.label || 'Wifi'); if (w === 'forget') for (const k of [...netTrusted.keys()]) if (k.slice(0, 12) === b.id) netTrusted.delete(k); const nets = [...netTrusted].map(([k, l]) => ({ id: k.slice(0, 12), label: l, added: '2026-10-31', current: k === h })); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(w === 'check' ? { trusted: netTrusted.has(h), label: netTrusted.get(h) || null } : { ok: true, nets }) }); } if (!up) return; /* v8.18: never answer = a hung upload (as on iOS); the app must time out and keep the clip */ got.push(u.replace(/.*\/fb\//, '')); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
     const p = await ctx.newPage(); p.on('pageerror', x => errs.push(x.message));
     await p.goto(URL0); await p.waitForSelector('#view-home.on', { timeout: 20000 });
@@ -271,7 +279,7 @@ async function stravaup() {
 async function confirm() {
   fs.mkdirSync(OUT, { recursive: true }); const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const srv = await serve(), URL0 = `http://127.0.0.1:${srv.address().port}/`, { chromium, devices } = pw(), errs = [];
-  const b = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + path.join(TEST, 'rune-bench.y4m'), '--enable-unsafe-swiftshader'] });
+  const b = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...fakeFile(path.join(TEST, 'rune-bench.y4m')), '--enable-unsafe-swiftshader'] });
   try {
     const ctx = await b.newContext({ ...devices['iPhone 13'], permissions: ['camera'] });
     await ctx.addInitScript(() => { if (!sessionStorage.seeded) { sessionStorage.seeded = 1; localStorage.clear(); Object.entries({ 'repcam.onboarded': '1', 'repcam.profile': '{"name":"Verify"}', 'repcam.lang': 'nb' }).forEach(([k, v]) => localStorage.setItem(k, v)); } });
@@ -332,10 +340,11 @@ async function review() {
 
 // v8.33: camera position picker (once per session) + derived angle on a logged set + per-set override in the edit sheet
 async function camera() {
+  if (!HAS_EVAL) skipNoData('camera (needs case mvnok2vt)');
   const srv = flag('--url', null) ? null : await serve(), URL0 = flag('--url', null) || `http://127.0.0.1:${srv.address().port}/`;
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19), y4m = path.join(TEST, 'rune-bench.y4m');
   const { chromium, devices } = pw(), errs = [];
-  const b = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + y4m, '--enable-unsafe-swiftshader'] });
+  const b = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...fakeFile(y4m), '--enable-unsafe-swiftshader'] });
   try {
     const ctx = await b.newContext({ ...devices['iPhone 13'], permissions: ['camera'] });
     await ctx.addInitScript(() => { if (!sessionStorage.seeded) { sessionStorage.seeded = 1; localStorage.clear(); Object.entries({ 'repcam.onboarded': '1', 'repcam.profile': '{"name":"Verify"}', 'repcam.lang': 'nb', 'repcam.feedback': '0' }).forEach(([k, v]) => localStorage.setItem(k, v)); }
@@ -365,7 +374,7 @@ async function camera() {
 async function camask() {
   const srv = await serve(), URL0 = `http://127.0.0.1:${srv.address().port}/`, stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const { chromium, devices } = pw(), errs = [], res = {}; fs.mkdirSync(OUT, { recursive: true });
-  const b = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + path.join(TEST, 'rune-bench.y4m'), '--enable-unsafe-swiftshader'] });
+  const b = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...fakeFile(path.join(TEST, 'rune-bench.y4m')), '--enable-unsafe-swiftshader'] });
   try { for (const mode of ['fresh', 'last']) {
     const ctx = await b.newContext({ ...devices['iPhone 13'], permissions: ['camera'] });
     await ctx.addInitScript(mode => { if (!sessionStorage.seeded) { sessionStorage.seeded = 1; localStorage.clear(); Object.entries({ 'repcam.onboarded': '1', 'repcam.profile': '{"name":"Verify"}', 'repcam.lang': 'nb', 'repcam.feedback': '0', ...(mode === 'last' ? { 'repcam.cam.last': '{"dir":"front","deg":45,"side":null}' } : {}) }).forEach(([k, v]) => localStorage.setItem(k, v)); } }, mode);
@@ -386,6 +395,7 @@ async function camask() {
 // the identical manifest/labels/runner; every clip is diffed. Any clip that gets worse blocks the push (exit 1). Results are
 // saved to eval/baseline.json (candidate) so the next change can diff against it quickly (run.js --diff eval/baseline.json).
 function gate() {
+  if (!HAS_EVAL) skipNoData('gate (no clip can get worse: there are no clips)');
   const ref = flag('--base', 'origin/main'), hz = flag('--hz', null), dir = fs.mkdtempSync('/tmp/repcam-gate-');
   const base = path.join(dir, 'reps-base.js'); fs.writeFileSync(base, cp.execFileSync('git', ['-C', ROOT, 'show', ref + ':reps.js']));
   const run = (extra) => cp.spawnSync('node', [path.join(ROOT, 'eval/real/run.js'), '--all', ...(hz ? ['--hz', hz] : []), ...extra], { encoding: 'utf8', maxBuffer: 1 << 26 });

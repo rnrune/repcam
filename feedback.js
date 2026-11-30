@@ -9,7 +9,10 @@
   // while visible, with backoff capped at maxBackoffMs. Kill switch for automatic retries: localStorage repcam.fb.retryOff=1
   // (manual «Send nå» still works). New clips are not recorded once unsent local video exceeds maxLocalBytes.
   const QUEUE_CFG = { retry: true, maxBackoffMs: 5 * 60e3, periodMs: 30e3, maxLocalBytes: 400 * 1024 * 1024,
-    timeoutMs: 45e3, minBps: 50e3, stuckMs: 10 * 60e3 }; // per request: 45 s + size at 50 kB/s; a run older than stuckMs is abandoned
+    timeoutMs: 45e3, minBps: 50e3, stuckMs: 10 * 60e3,
+    // v8.53: iOS can close or freeze IndexedDB mid-session (InvalidStateError 17.11 and 26.11). Avslutt+Start
+    // reuses the same JS context and the same dead connection, so a restart does not help (29.11 after 11:10).
+    idbTimeoutMs: 8e3, recStopTimeoutMs: 4e3 }; // per request: 45 s + size at 50 kB/s; a run older than stuckMs is abandoned
   function pickMime(isSupported) { for (const m of MIMES) { try { if (isSupported(m)) return m; } catch {} } return ''; }
   function rid(n, rnd) { const b = new Uint8Array(n); rnd(b); return [...b].map(x => x.toString(16).padStart(2, '0')).join(''); }
   // Ground truth from what the user did with the set. Undo/delete = not a set; edit = corrected values; untouched = confirmed implicitly.
@@ -20,6 +23,32 @@
     const v = { ...pred, ...(val || {}) };
     const changed = ['exercise', 'reps', 'kg'].filter(k => String(v[k]) !== String(pred[k]));
     return { kind: action === 'edit' ? (changed.length ? 'corrected' : 'confirmed') : 'implicit', exercise: v.exercise, reps: +v.reps, kg: +v.kg, notASet: false, missed: false, changed, ...(v.camera ? { camera: v.camera } : {}) }; /* v8.33: camera angle travels with the label */
+  }
+  /* v8.53 Læremodus (Rune 30.11: «Jeg trykker velger øvelse, vinkel og vekt, så lagrer du kun disse filmene fremover»).
+     Clips are recorded ONLY while teach mode is on. The label is Rune's own fasit: exercise / camera angle / kg chosen before the
+     set, reps confirmed (prefilled with the app's count) after it, or «ikke et sett». confirmed:false = no answer yet (not fasit). */
+  const TEACH_CFG = { angles: ['side', 'front', 'front45', 'rear45', 'rear'], kgQuick: [0, 20, 40, 60, 80, 100, 120], repsQuick: [3, 5, 6, 8, 10, 12, 15], repQuick: 20, maxReps: 99,
+    // whole-session film: bitrate (1 Mbit/s ≈ 7.5 MB/min), chunk length in pauses / hard cap during a set (landmarks at 25 Hz
+    // ≈ 0.5 MB/min packed, worker MAX_JSON 2 MB), local queue cap (≤ half the free space), session auto-end after this idle time
+    bps: 1e6, marginS: 3, /* Rune 30.11: «et par sekunder fra jeg trykker start til jeg er i gang … og fra jeg er ferdig til jeg trykker avslutt»: the buttons bracket the set, they are not rep boundaries; the first/last marginS of a set clip are never used as not-rep data */ chunkMs: 150e3, maxChunkMs: 240e3, minChunkMs: 1000, /* a button tap less than 1 s after the previous cut does not cut (a sub-second MediaRecorder piece can come out empty): the next clip is mixed and its intervals still mark set/pause */ maxLocalBytes: 1500 * 1024 * 1024, idleEndMs: 30 * 60e3 };
+  // ans: { reps, notASet, confirmed, missed, app, shadow } — shadow = what the app's hidden counter saw (never shown, never fasit)
+  function teachLabel(pred, sel, ans = {}) {
+    pred = pred || {}; sel = sel || {}; const sh = ans.shadow || null;
+    const notASet = !!ans.notASet || (!!ans.confirmed && +ans.reps === 0);
+    const reps = notASet ? 0 : (ans.reps != null && ans.reps !== '' ? Math.max(0, Math.min(TEACH_CFG.maxReps, Math.round(+ans.reps) || 0)) : null); // no prefill: null until Rune answers
+    return { kind: notASet ? 'notASet' : ans.confirmed ? 'teach' : 'teachPending', teach: true, confirmed: !!ans.confirmed,
+      exercise: sel.ex || pred.exercise || null, angle: TEACH_CFG.angles.includes(sel.angle) ? sel.angle : null,
+      kg: sel.kg != null ? +sel.kg : (pred.kg ?? null), reps, notASet, missed: !!ans.missed && !notASet, plannedReps: ans.planned != null ? +ans.planned : null,
+      appReps: sh ? sh.reps : null, appExercise: sh ? sh.exGuess : null, appKg: sh ? sh.kgGuess : null, shadow: sh,
+      ...(ans.app ? { app: ans.app } : {}) };
+  }
+  // Camera angle as seen for THIS exercise -> session camera position (camera.js), so Camera.derive(pos, ex) === angle
+  // (lying presses face the other way: front/rear flip). Keeps the plate tracker and the per-set camera meta consistent.
+  function teachCamPos(angle, ex, flip) {
+    if (!TEACH_CFG.angles.includes(angle)) return null;
+    if (angle === 'side') return { dir: 'side', deg: 90, side: null };
+    let a = angle; if (flip && flip[ex]) a = a.startsWith('front') ? a.replace('front', 'rear') : a.replace('rear', 'front');
+    return { dir: a.startsWith('front') ? 'front' : 'rear', deg: a.endsWith('45') ? 45 : 0, side: null };
   }
   // Queue over an async kv store {all(), get(id), put(rec), del(id)} (IndexedDB in the browser, Map in tests).
   // rec: { id, setTs, blob, mime, meta, label, clipDone, metaDone, labelDirty, tries, next }
@@ -79,9 +108,55 @@
     };
   }
   // IndexedDB kv (browser only)
-  function idbKV(name = 'newrun-feedback') {
-    const db = new Promise((res, rej) => { const o = indexedDB.open(name, 1); o.onupgradeneeded = () => o.result.createObjectStore('clips', { keyPath: 'id' }); o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error); });
-    const tx = (mode, f) => db.then(d => new Promise((res, rej) => { const t = d.transaction('clips', mode), s = t.objectStore('clips'), q = f(s); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }));
+  function idbKV(name = 'newrun-feedback', opts = {}) {
+    // v8.53: reopen when Safari closes or freezes the connection. A cached IDBDatabase that is already
+    // closed throws InvalidStateError from d.transaction() (Rune 17.11 and 26.11: addFailed, ~41 GB free).
+    // Avslutt økt + Start kamera does not reload the page, so the same dead connection was reused (29.11).
+    // A transaction that never completes used to hang the queue mutex and block every later save.
+    let dbp = null;
+    const timeoutMs = opts.timeoutMs != null ? opts.timeoutMs : QUEUE_CFG.idbTimeoutMs;
+    const IDB = opts.indexedDB || (typeof indexedDB !== 'undefined' ? indexedDB : null);
+    const dead = e => !!e && (e.name === 'InvalidStateError' || e.name === 'UnknownError' || e.name === 'TimeoutError' || /connection is closing|database connection|timeout/i.test((e && e.message) || ''));
+    function open() {
+      dbp = new Promise((res, rej) => {
+        const o = IDB.open(name, 1);
+        o.onupgradeneeded = () => o.result.createObjectStore('clips', { keyPath: 'id' });
+        o.onsuccess = () => {
+          const d = o.result;
+          d.onclose = () => { dbp = null; };
+          d.onversionchange = () => { try { d.close(); } catch {} dbp = null; };
+          res(d);
+        };
+        o.onerror = () => rej(o.error);
+      });
+      return dbp;
+    }
+    function run(d, mode, f) {
+      return new Promise((res, rej) => {
+        let settled = false;
+        const done = (fn, v) => { if (settled) return; settled = true; clearTimeout(tm); fn(v); };
+        const tm = timeoutMs ? setTimeout(() => {
+          try { d.close(); } catch {}
+          dbp = null;
+          done(rej, Object.assign(new Error('idb timeout'), { name: 'TimeoutError' }));
+        }, timeoutMs) : null;
+        try {
+          const t = d.transaction('clips', mode), s = t.objectStore('clips'), q = f(s);
+          t.oncomplete = () => done(res, q && q.result);
+          t.onerror = () => done(rej, t.error);
+        } catch (e) { done(rej, e); }
+      });
+    }
+    async function tx(mode, f) {
+      if (!dbp) open();
+      try { return await run(await dbp, mode, f); }
+      catch (e) {
+        if (!dead(e)) throw e;
+        try { const d = await dbp; if (d && d.close) d.close(); } catch {}
+        dbp = null;
+        return run(await open(), mode, f);
+      }
+    }
     return { all: () => tx('readonly', s => s.getAll()), get: id => tx('readonly', s => s.get(id)), put: r => tx('readwrite', s => s.put(r)), del: id => tx('readwrite', s => s.delete(id)) };
   }
   function httpSender({ base, inst, tok, fetch }) {
@@ -111,7 +186,14 @@
     function end() {
       const r = rec, my = chunks, start0 = t0; rec = null;
       if (!r || r.state === 'inactive') return Promise.resolve(null);
-      return new Promise(res => { r.onstop = () => res({ blob: new Blob(my, { type: (r.mimeType || mime || 'video/webm') }), t0: start0, t1: now() }); try { r.stop(); } catch { res(null); } });
+      // v8.53: iOS can swallow MediaRecorder.onstop after mute/resume; a hung cut() dropped later clips.
+      return new Promise(res => {
+        let done = false;
+        const finish = v => { if (done) return; done = true; clearTimeout(tm); res(v); };
+        const tm = setTimeout(() => { try { r.stop(); } catch {} if (onEvent) onEvent('recStopTimeout'); finish(null); }, QUEUE_CFG.recStopTimeoutMs);
+        r.onstop = () => finish({ blob: new Blob(my, { type: (r.mimeType || mime || 'video/webm') }), t0: start0, t1: now() });
+        try { r.stop(); } catch { finish(null); }
+      });
     }
     start();
     return {
@@ -142,6 +224,6 @@
     for (let k = 0; k < L.n; k++) { ms += L.t[k]; const a = [ms / 1000]; for (let i = 0; i < 33; i++) { a.push(dv.getInt16(o, true) / 5e3, dv.getInt16(o + 2, true) / 5e3, dv.getUint8(o + 4) / 100); o += 5; } out.push(a); }
     return out;
   }
-  const api = { LM_CFG, packLm, unpackLm, clipRate, KEYS, MIMES, MAX_BYTES, QUEUE_CFG, abortInflight, pickMime, rid, labelFrom, createQueue, idbKV, httpSender, createRecorder };
+  const api = { TEACH_CFG, teachLabel, teachCamPos, LM_CFG, packLm, unpackLm, clipRate, KEYS, MIMES, MAX_BYTES, QUEUE_CFG, abortInflight, pickMime, rid, labelFrom, createQueue, idbKV, httpSender, createRecorder };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Feedback = api;
 })(typeof self !== 'undefined' ? self : this);

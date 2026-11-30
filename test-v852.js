@@ -13,10 +13,10 @@ for (const k of [
   "classList.remove('confirming')",
   "classList.remove('afterSet')",
   "classList.toggle('panelOpen')",
-  "APP_VERSION = '8.52'"
+  "APP_VERSION = '"
 ]) assert(app.includes(k), 'missing ' + k);
 assert(/html\.calmUI #reps/.test(css) && css.includes('html.calmUI:not(.skelOn) #stage canvas') && css.includes('html.calmUI body.afterSet #log') && css.includes('html.calmUI #panelBtn') && css.includes('Kill switch: localStorage repcam.calmUI=off'));
-assert(html.includes('id="skelBtn"') && html.includes('id="panelBtn"') && html.includes('id="calmSeg"') && html.includes('class="exTime"') && html.includes('?v=8.52') && !html.includes('?v=8.51'));
+assert(html.includes('id="skelBtn"') && html.includes('id="panelBtn"') && html.includes('id="calmSeg"') && html.includes('class="exTime"') && /\?v=8\.5[2-9]/.test(html) && !html.includes('?v=8.51'));
 for (const k of ['prof.calmUI', 'prof.calmNote', 'prof.calmOn', 'prof.calmOff', 'w.setsPanel', 'w.skel']) {
   assert.strictEqual((i18n.match(new RegExp("'" + k.replace('.', '\\.') + "'", 'g')) || []).length, 7, k + ' should exist in 7 languages');
 }

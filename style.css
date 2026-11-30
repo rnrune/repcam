@@ -252,3 +252,22 @@ html.calmUI body.confirming .wcard .kg,html.calmUI body.confirming #exChip{opaci
   html.calmUI.landUI body.panelOpen .wcard .btns,html.calmUI.landUI body.afterSet .wcard .btns{order:2;width:100%}
   html.calmUI.landUI body.panelOpen #log,html.calmUI.landUI body.afterSet #log{order:3;max-height:none;flex:1 1 auto}
 }
+/* v8.53 Læremodus: badge + two big buttons (Registrer sett / Neste øvelse) above the workout card. The app's own count,
+   exercise guess, kg stepper and «Lagre sett» are hidden: in teach mode the app counts in shadow only. */
+.teachbar{width:100%;box-sizing:border-box;margin:0 0 12px;padding:0 0 12px;border-bottom:1px solid rgba(255,255,255,.18)}
+.teachbar .teachInfo{display:flex;align-items:center;gap:8px;margin-bottom:10px;min-width:0}
+.teachbar .teachTag{flex:0 0 auto;font-size:11px;font-weight:800;letter-spacing:.08em;background:#e8590c;color:#fff;border-radius:8px;padding:3px 8px}
+.teachbar #teachTx{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.teachbar .teachBtns{display:flex;gap:10px}
+.teachbar .teachBtns button{flex:1;margin:0;min-height:60px;font-size:18px;font-weight:800;border-radius:16px}
+.teachbar #teachNext{border:2px solid rgba(255,255,255,.5);color:inherit;background:rgba(255,255,255,.08)}
+body.teach #ringwrap,body.teach #confirm,body.teach .wcard .kg,body.teach #camBtn,body.teach #fbMiss,body.teach .wcard [data-i="w.autosave"]{display:none!important}
+body.confirming .teachbar{opacity:0;pointer-events:none}
+body.teach:not(.teachSet) #teachDone,body.teachSet #teachStart,body.teachSet #teachNext{display:none}
+body.teachSet #teachDone{min-height:72px;font-size:21px}
+.kgq{margin-top:6px}.kgq button{min-width:52px}
+#teachGo:disabled,#tcOk:disabled{opacity:.45}
+.repin{display:block;width:100%;box-sizing:border-box;margin:12px 0 8px;font-size:44px;font-weight:800;text-align:center;padding:8px;border-radius:16px;border:2px solid var(--line);background:transparent;color:inherit}
+.repgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:8px}
+.repgrid button{min-height:54px;font-size:20px;font-weight:800;border-radius:14px;border:1px solid var(--line);background:transparent;color:inherit}
+.repgrid button.on{background:#1f9d55;color:#fff;border-color:#1f9d55}

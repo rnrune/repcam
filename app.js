@@ -17,7 +17,7 @@ const IDLE_END_MS = +(LS.getItem('repcam.idleEndMs') || 10 * 60e3); // on screen
 // for AWAY_END_MS (default 30 min), measured from the last rep, and the app was away (background or closed).
 const AWAY_END_MS = +(LS.getItem('repcam.awayEndMs') || 30 * 60e3);
 const wake = Wake.createWake();
-const APP_VERSION = '8.52';
+const APP_VERSION = '8.53';
 let lastVW = 0, lastVH = 0; // v8.34: last non-zero camera size (aspect + clip meta)
 /* v8.31 dips kill switch: localStorage repcam.dipsFix = off (both off) | shadow (dismount check logs only) */
 { const m = localStorage.getItem('repcam.dipsFix'); if (m === 'off') { Reps.EX.dips.ampIdle = null; Reps.EX.dips.tailTop = null; } else if (m === 'shadow') Reps.EX.dips.tailTop.mode = 'shadow'; }
@@ -259,7 +259,19 @@ function openAdd(sid, after) {
 
 /* ---------- «Hjelp til å forbedre»: per-set clips + labels (feedback.js) ---------- */
 const fb = { rec: null, mime: '', repT: [], lm: [], lastLm: 0, lastTrim: 0, early: {}, cutting: {}, q: null };
-const fbOn = () => LS.getItem(Feedback.KEYS.on) === '1' && typeof MediaRecorder !== 'undefined' && !!(window.REPCAM_STRAVA || {}).workerUrl;
+/* v8.53 Læremodus (Rune 30.11): «Jeg trykker velger øvelse, vinkel og vekt, så lagrer du kun disse filmene fremover. Når vi er i teach
+   mode» + «Da kan du fjerne funksjonen om opptak i appen i dag. Dette vil aktiveres automatisk i læremodus». The separate «Hjelp til å
+   forbedre» switch (repcam.fb.on) is gone: clips are recorded and queued ONLY while teach mode is on (repcam.teach.on = '1'), never
+   otherwise. Before a set Rune picks exercise / camera angle / kg (remembered, «Neste øvelse» reopens the picker); after the set he
+   confirms the reps (prefilled with the app's count) or taps «Ikke et sett». That answer is the fasit label (Feedback.teachLabel). */
+const TEACH_KEY = 'repcam.teach.on', TEACH_SEL = 'repcam.teach.sel';
+const teachOn = () => LS.getItem(TEACH_KEY) === '1';
+const teachSel = () => { try { return JSON.parse(LS.getItem(TEACH_SEL) || 'null'); } catch { return null; } };
+const setTeachSel = x => LS.setItem(TEACH_SEL, JSON.stringify(x));
+// teach session state (whole-session film, see teachChunk)
+const TS = { sid: null, idx: 0, n: 0, state: 'pause', sets: [], events: [], shadow: [], chunks: [] };
+fb.teachShadow = TS.shadow; fb.teachTS = TS; // for tests
+const fbOn = () => teachOn() && typeof MediaRecorder !== 'undefined' && !!(window.REPCAM_STRAVA || {}).workerUrl;
 /* v8.46 (Rune 15 Nov: no clips after 20:31 although the session went on; the camera frame comes and goes after app switches).
    iOS can hand back a camera track that is still readyState 'live' but muted / frozen, or a getUserMedia that never settles, and a
    MediaRecorder that died silently; the app trusted readyState and dropped clips without a word. Now: a watchdog (1 s) re-acquires
@@ -301,7 +313,7 @@ function fbQueue() {
 function fbStart() {
   fbStop(true);
   if (!fbOn() || !camLive()) return;
-  try { fb.mime = Feedback.pickMime(m => MediaRecorder.isTypeSupported(m)); fb.rec = Feedback.createRecorder(stream, { mime: fb.mime, bps: 1e6, onEvent: camEv }); fb.repT = []; fb.lm = []; camEv('recStart', { ok: fb.rec.active() }); }
+  try { fb.mime = Feedback.pickMime(m => MediaRecorder.isTypeSupported(m)); fb.rec = Feedback.createRecorder(stream, { mime: fb.mime, bps: Feedback.TEACH_CFG.bps, onEvent: camEv }); fb.repT = []; fb.lm = []; camEv('recStart', { ok: fb.rec.active() }); }
   catch (e) { console.warn('fb rec', e); fb.rec = null; camEv('recFail', { msg: e && e.name }); }
 }
 function fbStop(discard) { const r = fb.rec; fb.rec = null; if (r) r.stop().catch(() => {}); }
@@ -319,8 +331,9 @@ function fbViewHint(lm) { // rough camera angle: shoulder width relative to tors
   const r = fr.map(a => { const sx = Math.abs(a[1 + 11 * 3] - a[1 + 12 * 3]), ty = Math.abs((a[2 + 11 * 3] + a[2 + 12 * 3]) / 2 - (a[2 + 23 * 3] + a[2 + 24 * 3]) / 2) || 1; return sx / ty; }).sort((x, y) => x - y)[fr.length >> 1];
   return r > 0.55 ? 'front' : r < 0.25 ? 'side' : 'oblique';
 }
-function fbCut(pred, setTs, label) { const p = fbCut1(pred, setTs, label); if (setTs) fb.cutting[setTs] = p; p.finally(() => { if (fb.cutting[setTs] === p) delete fb.cutting[setTs]; }); return p; }
-async function fbCut1(pred, setTs, label) {
+function fbMaxLocal() { const C = Feedback.QUEUE_CFG; if (!teachOn()) return C.maxLocalBytes; const free = fb.storage && fb.storage.freeMB; return Math.max(C.maxLocalBytes, Math.min(Feedback.TEACH_CFG.maxLocalBytes, free ? free * 1e6 * 0.5 : 0)); } // v8.53
+function fbCut(pred, setTs, label, tCut) { const p = fbCut1(pred, setTs, label, tCut); if (setTs) fb.cutting[setTs] = p; p.finally(() => { if (fb.cutting[setTs] === p) delete fb.cutting[setTs]; }); return p; }
+async function fbCut1(pred, setTs, label, tCut) {
   const r = fb.rec; if (!r) { fbSkip('noRecorder', { pred: pred && pred.exercise + '×' + pred.reps }); return; }
   const camera = fb.camera || null; fb.camera = null; const ruleLog = fb.ruleLog || null; fb.ruleLog = null; const sigLog = fb.sigLog || null; fb.sigLog = null; const splitLog = fb.splitLog || null; fb.splitLog = null; const pauseLog = fb.pauseLog || null; fb.pauseLog = null; const shortLog = fb.shortLog || null; fb.shortLog = null; const exFixLog = fb.exFixLog || null; fb.exFixLog = null; const repT = fb.repT, lmAll = fb.lm, restShadow = fb.restShadow, barShadow = fb.barShadow, tempoShadow = fb.tempoShadow || null; fb.tempoShadow = null; const detA = (fb.det || []).filter(x => x < 1000).sort((x, y) => x - y); fb.det = []; const detQ = p => detA.length ? +detA[Math.floor(p * (detA.length - 1))].toFixed(1) : null; const poseRateSeg = detA.length ? { n: detA.length, medMs: detQ(0.5), p10Ms: detQ(0.1), p90Ms: detQ(0.9), hz: +(1000 / detQ(0.5)).toFixed(1) } : null; fb.repT = []; fb.lm = []; fb.restShadow = null; fb.barShadow = null; const plAll = fb.plate || [], plWH = fb.plateWH; fb.plate = []; const plateLog = window.Plate && Plate.PLATE_MODE.log.length ? Plate.PLATE_MODE.log.splice(0).slice(-5) : null;
   const seg = await r.cut(); if (!seg || !seg.blob.size || seg.blob.size > Feedback.MAX_BYTES) { fbSkip(!seg ? 'recorderStopped' : !seg.blob.size ? 'empty' : 'tooBig', { mb: seg ? +(seg.blob.size / 1e6).toFixed(1) : null, pred: pred && pred.exercise + '×' + pred.reps }); return; }
@@ -328,15 +341,15 @@ async function fbCut1(pred, setTs, label) {
   const lm = lmAll.filter(a => a[0] >= t0).map(a => [rel(a[0]), ...a.slice(1)]);
   const poseRate = Feedback.clipRate(lm); /* v8.30: rate of THIS clip's logged frames (mean step); poseRateSeg = detector step stats since the last cut (median-based, was `poseRate` ≤8.29) */
   const id = Date.now().toString(36) + Feedback.rid(4, b => crypto.getRandomValues(b));
-  const meta = { id, app: APP_VERSION, created: new Date().toISOString(), setTs, pred, manualEx: !!manualEx,
+  const meta = { id, app: APP_VERSION, created: new Date().toISOString(), setTs, pred, manualEx: !!manualEx, teach: teachOn() && String(setTs).startsWith('tc-') ? { on: true, sel: teachSel(), ...teachChunkInfo(seg.t0, tCut ?? seg.t1, setTs, +String(setTs).slice(-4)) } : null, /* v8.53: session id, chunk number, set/pause intervals, markers, shadow */
     power: { ...POWER_CFG.log, bar: POWER_CFG.bar, draw: POWER_CFG.draw.mode, dom: POWER_CFG.dom, idle: POWER_CFG.idle.mode, dupMode: POWER_CFG.dup.mode }, /* v8.48; v8.49: dupMode (was `dup`, which overwrote the duplicate count) */ storage: fb.storage || null, /* v8.49 */
     camLog: (fb.camLog || []).slice(-40), skips: (() => { try { const a = JSON.parse(LS.getItem('repcam.fb.skips') || '[]'); LS.removeItem('repcam.fb.skips'); return a.length ? a : null; } catch { return null; } })(), /* v8.46 */
     camera, ruleLog, sigLog, splitLog, pauseLog, shortLog, exFixLog, fitDiag: fb.fitDiag || null, restShadow, barShadow, tempoShadow, plateLog, plateTrack: plAll.length ? { v: APP_VERSION, hz: plateTr.cfg.hz, w: plWH && plWH[0], h: plWH && plWH[1], mode: Plate.PLATE_MODE.mode, track: plAll.filter(a => a[0] >= t0).map(a => [rel(a[0]), a[1], a[2]]) } : null, poseRate, poseRateSeg, repTimes: repT.map(rel), durationS: rel(seg.t1), facing, viewHint: fbViewHint(lm),
-    video: { mime: seg.blob.type, bytes: seg.blob.size, w: v.videoWidth || lastVW, h: v.videoHeight || lastVH, dimSrc: v.videoWidth ? 'live' : (lastVW ? 'last' : 'none'), bps: 1e6 },
+    video: { mime: seg.blob.type, bytes: seg.blob.size, w: v.videoWidth || lastVW, h: v.videoHeight || lastVH, dimSrc: v.videoWidth ? 'live' : (lastVW ? 'last' : 'none'), bps: Feedback.TEACH_CFG.bps },
     landmarks: fbLmPack(lm, poseRate),
     device: { ua: navigator.userAgent, w: screen.width, h: screen.height, dpr: devicePixelRatio, standalone, lang: L.lang } };
-  try { const st = await fbQueue().stats(); if (st.bytes + seg.blob.size > Feedback.QUEUE_CFG.maxLocalBytes) { console.warn('fb: local queue full, clip skipped'); fbSkip('queueFull', { mb: +(st.bytes / 1e6).toFixed(0) }); return; } } catch {}
-  const lab = fb.early[setTs] || label || Feedback.labelFrom(pred, 'implicit'); delete fb.early[setTs];
+  try { const st = await fbQueue().stats(); if (st.bytes + seg.blob.size > fbMaxLocal()) { console.warn('fb: local queue full, clip skipped'); fbSkip('queueFull', { mb: +(st.bytes / 1e6).toFixed(0) }); return; } } catch {}
+  const lab = fb.early[setTs] || (typeof label === 'function' ? label(seg) : label) || Feedback.labelFrom(pred, 'implicit'); delete fb.early[setTs];
   try { await fbQueue().add({ id, setTs, blob: seg.blob, mime: seg.blob.type.split(';')[0], meta, label: lab, created: Date.now() }); } catch (e) { console.warn('fb add', e); fbSkip(isQuota(e) && STORE_CFG.mode === 'on' ? 'storage' : 'addFailed', { msg: e && e.name }); /* v8.49: a failed save with little free space is shown as a storage problem (17 Nov: addFailed InvalidStateError) */ storeCheck('addFailed').then(st => { if (st && st.freeMB < STORE_CFG.warnFreeMB && STORE_CFG.mode === 'on' && skipWhy === 'addFailed') skipWhy = 'storage'; }); }
   fbUpload(); storeCheck('clip');
 }
@@ -344,7 +357,8 @@ async function fbLabel(ts, action, val) {
   if (!LS.getItem(Feedback.KEYS.inst)) return;
   const s0 = store.sets().find(x => x.timestamp === ts);
   if (fb.cutting[ts]) await fb.cutting[ts].catch(() => {});
-  const s = s0 || store.sets().find(x => x.timestamp === ts) || {}, mk = pred => Feedback.labelFrom(pred, action, val);
+  const s = s0 || store.sets().find(x => x.timestamp === ts) || {};
+  let mk = pred => Feedback.labelFrom(pred, action, val);
   try { if (!(await fbQueue().label(ts, mk))) fb.early[ts] = mk({ exercise: s.exercise, reps: s.reps, kg: s.kg }); } catch (e) { console.warn('fb label', e); }
   fbUpload();
 }
@@ -391,7 +405,7 @@ addEventListener('pageshow', () => fbUpload()); document.addEventListener('visib
 setTimeout(() => fbUpload(true), 1500);
 async function renderFb() {
   const el = $('fbCard'); if (!el) return;
-  const on = LS.getItem(Feedback.KEYS.on) === '1';
+  const on = teachOn(); /* v8.53: teach mode replaces the «Hjelp til å forbedre» switch */
   let st = { pending: 0, uploaded: 0, bytes: 0 }; if (LS.getItem(Feedback.KEYS.inst)) { try { st = await fbQueue().stats(); } catch {} }
   const ty = fbNetType(), ns = on && ty === 'unknown' ? await fbNetCheck() : fbNetSt, netOk = !fbWifiOnly() || ty === 'wifi' || (ty === 'unknown' && ns.trusted);
   const netLine = !fbWifiOnly() && LS.getItem('repcam.netLine') !== 'off' ? L.t('fb.netAnyOn') /* v8.49: «alle nett» on → it does send (said «sender ikke automatisk»); kill switch repcam.netLine=off */ : ty === 'wifi' ? L.t('fb.netWifi') : ty === 'cellular' ? L.t('fb.netCell') : ns.trusted ? L.t('fb.netKnown', { l: esc(ns.label || 'wifi') }) : L.t('fb.netUnknown');
@@ -399,7 +413,7 @@ async function renderFb() {
      wifi-only upload is on and the current network is unknown to iOS and not trusted yet. Kill switch repcam.netRemember=off (= v8.48). */
   const remNow = on && LS.getItem('repcam.netRemember') !== 'off' && fbWifiOnly() && ty === 'unknown' && !ns.trusted;
   let nets = []; if (on && LS.getItem(Feedback.KEYS.inst)) { try { nets = (await fbNetCall('list')).nets || []; } catch {} }
-  el.innerHTML = `<label class="row" style="gap:12px"><span><b>${L.t('fb.title')}</b><div class="muted small" style="margin:2px 0 0">${L.t('fb.sub')}</div></span><input type="checkbox" id="fbOn" class="sw" ${on ? 'checked' : ''}></label>
+  el.innerHTML = `<label class="row" style="gap:12px"><span><b>${L.t('teach.title')}</b><div class="muted small" style="margin:2px 0 0">${L.t('teach.sub')}</div></span><input type="checkbox" id="teachOn" class="sw" ${on ? 'checked' : ''}></label>
     ${typeof MediaRecorder === 'undefined' ? `<div class="muted small">${L.t('fb.unsupported')}</div>` : ''}
     <div class="muted small" id="fbStats">${L.t('fb.stats', { p: st.pending, u: st.uploaded, mb: L.nf(Math.round(st.bytes / 1e5) / 10, 1) })}</div>
     <label class="row" style="gap:12px"><span><b>${L.t('fb.anyNet')}</b><div class="muted small" style="margin:2px 0 0">${L.t('fb.anyNetSub')}</div></span><input type="checkbox" id="fbAny" class="sw" ${fbWifiOnly() ? '' : 'checked'}></label>
@@ -411,7 +425,7 @@ async function renderFb() {
   $('fbAny').onchange = () => { LS.setItem('repcam.fb.wifiOnly', $('fbAny').checked ? '0' : '1'); fbUpload(true); renderFb(); };
   document.querySelectorAll('.fbForget').forEach(b => b.onclick = async () => { try { await fbNetCall('forget', { id: b.dataset.id }); } catch {} fbNetSt.at = 0; await fbUpload(true); renderFb(); });
   if ($('fbRemember')) $('fbRemember').onclick = async () => { const d = new Date(); let ok = false; try { ok = !!(await fbNetCall('trust', { label: 'Wifi ' + d.getDate() + '.' + (d.getMonth() + 1) + '.' })).ok; } catch {} fbOfferRemember = !ok; fbNetSt.at = 0; showToastGlobal(ok ? L.t('fb.remembered') : '⚠'); await fbUpload(true); renderFb(); };
-  $('fbOn').onchange = () => { LS.setItem(Feedback.KEYS.on, $('fbOn').checked ? '1' : '0'); if ($('fbOn').checked) fbQueue(); renderFb(); };
+  $('teachOn').onchange = () => { LS.setItem(TEACH_KEY, $('teachOn').checked ? '1' : '0'); if ($('teachOn').checked) fbQueue(); renderFb(); };
   if ($('fbSend')) $('fbSend').onclick = async () => { const b = $('fbSend'); b.disabled = true; b.textContent = '…'; // v8.18: visible feedback
     let r = null; try { r = await fbQueue().process({ force: true, upload: { mode: 'manual', net: fbNetType(), trusted: !!fbNetSt.trusted, wifiOnly: fbWifiOnly(), online: navigator.onLine !== false, at: new Date().toISOString() } }); /* v8.34 bug A */ } catch (e) { r = { error: e.message }; }
     await fbUpload('user'); const n = await fbPending(); fbOfferRemember = fbWifiOnly() && fbNetType() === 'unknown' && !(await fbNetCheck(true)).trusted; /* v8.29: one tap to trust this network */ showToastGlobal(n ? `⇡ ${n} · ${r && r.error ? r.error : ''}` : '✓'); renderFb(); };
@@ -636,7 +650,7 @@ function sessionKg(ex) { const a = store.active(); if (!a || !ex) return null; i
 function kgDecision(st) { if (st.sessionKg != null) return { kg: st.sessionKg, suggest: null }; if (st.mode !== 'on') { if (st.lsKg != null) return { kg: st.lsKg, suggest: null }; if (st.prevKg != null) return { kg: st.prevKg, suggest: null }; return { kg: st.defaultKg, suggest: null }; } const sug = st.lsKg != null ? st.lsKg : st.prevKg; return { kg: st.defaultKg, suggest: (sug != null && sug !== st.defaultKg) ? sug : null }; }
 function kgState(ex) { const a = store.active(); return { mode: KG_SUGGEST_CFG.mode, sessionKg: sessionKg(ex), lsKg: LS.getItem('repcam.kg.' + ex) != null ? +LS.getItem('repcam.kg.' + ex) : null, prevKg: store.lastKg(ex, a && a.start), defaultKg: DEFAULT_KG[ex] ?? 0 }; }
 function kgFor(ex) { return kgDecision(kgState(ex)).kg; }
-function setKgFor(ex, x) { const v = Math.max(0, Math.round(x * 100) / 100); LS.setItem('repcam.kg.' + ex, v); const a = store.active(); if (a) store.touchActive({ kgOk: { ...(a.kgOk || {}), [ex]: v } }); }
+function setKgFor(ex, x) { const v = Math.max(0, Math.round(x * 100) / 100); LS.setItem('repcam.kg.' + ex, v); { const t = teachOn() && teachSel(); if (t && t.ex === ex && t.kg !== v) setTeachSel({ ...t, kg: v }); } /* v8.53 */ const a = store.active(); if (a) store.touchActive({ kgOk: { ...(a.kgOk || {}), [ex]: v } }); }
 const curEx = () => manualEx || lockEx || autoEx;
 /* v8.34: shadow/diagnostic log of the v8.31-32 end-of-set rules (dips dismount tailTop, row lead-in leadGap) -> console + clip meta ruleLog.
    Kill switch: localStorage repcam.ruleLog = off. Logging only, never changes a count. */
@@ -649,11 +663,14 @@ function resetCounters(savedEx) { // v8.47: after a saved set (savedEx) the othe
   lockEx = null; shownReps = -1; lastRepWall = 0; }
 function currentReps() { const e = curEx(); return e ? counters[e].reps : 0; }
 function renderWorkout() {
-  $('fbMiss').style.display = fb.rec ? '' : 'none';
+  $('fbMiss').style.display = fb.rec && !teachOn() ? '' : 'none';
+  { const on = teachOn(), t = on && teachSel(); document.body.classList.toggle('teach', on); document.body.classList.toggle('teachSet', on && TS.state === 'set'); $('teachBar').style.display = on ? '' : 'none'; /* v8.53 */
+    if (on) $('teachTx').textContent = t && t.ex ? [exName(t.ex), t.angle ? camName(t.angle) : null, L.kgf(t.kg), t.reps ? L.t('reps', { n: t.reps }) : null].filter(Boolean).join(' · ') : L.t('teach.none'); }
   const a = store.active(), mine = a ? store.sets().filter(s => s.sessionId === a.id) : [], ex = curEx();
   $('setno').textContent = L.t('w.set', { n: mine.length + 1 });
   $('exIc').textContent = ex ? icon(ex) : '✨';
   $('exName').textContent = ex ? (manualEx ? '' : L.t('w.auto') + ': ') + exName(ex) : L.t('w.detecting');
+  if (teachOn()) { const t = teachSel(); $('exIc').textContent = t && t.ex ? icon(t.ex) : '🎓'; $('exName').textContent = t && t.ex ? exName(t.ex) : L.t('teach.none'); } // v8.53: never the app's guess
   $('kg').textContent = L.kgf(kgFor(ex || 'knebøy'));
   { const p = camPos(), a = p && ex ? Camera.derive(p, ex) : null; const camTx = L.t('cam.btn', { p: camPosLabel(p) }) + (a && a !== Camera.base(p) ? ' → ' + exName(ex) + ': ' + camName(a) : ''); $('camBtn').innerHTML = '<span class="camIc" aria-hidden="true">📷</span> <span class="camLong">' + esc(camTx) + '</span>'; }
   // v8.9: every set of this session stays editable — tap a line in the log (newest first)
@@ -670,6 +687,7 @@ $('kg').onclick = () => {
   wireSteppers($('sheet')); $('wOk').onclick = () => { const x = parseNum($('wKg').value); if (x !== kgFor(ex)) finishPending(); setKgFor(ex, x); closeSheet(); renderWorkout(); };
 };
 $('exChip').onclick = () => {
+  if (teachOn()) return openTeachPicker(); // v8.53
   openSheet(`<h3>${L.t('w.pick')}</h3>${exGrid(manualEx, true)}`);
   $('sheet').querySelectorAll('.exgrid button').forEach(b => b.onclick = () => {
     finishPending(); manualEx = b.dataset.ex || null; lockEx = null; store.touchActive({ manualEx });
@@ -699,6 +717,7 @@ function finishPending() {
   if (junk) { const e = { ex: ce, reps: r, mode: junkMode, t: lastFrameT }; (fb.shortLog ||= []).push(e); if (fb.shortLog.length > 10) fb.shortLog.shift(); console.info('[shortJunk]', e); }
   if (!sigDrop && !((junk && junkMode === 'on')) && r >= (manualEx || !ce ? MIN_AUTO_REPS : Math.max(MIN_AUTO_REPS, Reps.minSet(ce))) && (manualEx || !ce || Reps.plausibleSet(counters[ce].repTimes))) return saveSet(); /* v8.24: a tempo-rejected set is saved and ASKED (✓ keeps, ✗ or no answer removes), see saveSet */ /* v8.13: sparse rigging 'reps' are not a set */ fb.tempoShadow = null; if (r > 0) { const e = ce; counters[e] = mkCounter(e); shownReps = -1; lastRepWall = 0; } return null; }
 function saveSet(which) {
+  if (teachOn()) return teachShadowSet(which || curEx(), which ? 'split' : 'auto'); // v8.53: teach mode = shadow only, nothing saved
   const rawEx = which || curEx(); if (!rawEx) return null;
   // v8.52c: keep the counted reps, relabel the exercise when the set motion is clearly curl or row.
   const fixMode = Reps.EX_FIX_CFG ? Reps.EX_FIX_CFG.mode : 'off';
@@ -772,6 +791,148 @@ function hideToast() { $('toast').classList.remove('on', 'ask', 'editFirst'); do
 let tempoPend = null;
 function tempoLog(ex, reps, outcome) { try { const a = JSON.parse(LS.getItem('repcam.tempo.log') || '[]'); a.push({ at: new Date().toISOString(), ex, reps, outcome }); LS.setItem('repcam.tempo.log', JSON.stringify(a.slice(-200))); } catch {} console.info('[tempo]', outcome, ex, reps); }
 $('confirm').onclick = () => { saveSet(); };
+/* v8.53 Læremodus: picker (exercise · camera angle · kg) and the one-tap fasit after each set. */
+function openTeachPicker() {
+  // Rune 30.11: «Reps kan forhåndsdefineres før settet utføres. Gjør det enkelt å endre kilo og reps. La den huske fra forrige runde i
+  // samme øvelse». Angle, kg and planned reps are remembered per exercise (sel.byEx); a new exercise starts from the previous values.
+  const last = teachSel() || {}, byEx = last.byEx || {}, ce = curEx();
+  let ex = last.ex || ce || null;
+  const prevOf = e => byEx[e] || { angle: last.angle || null, kg: last.kg != null ? +last.kg : kgFor(e || 'knebøy'), reps: last.reps != null ? +last.reps : null };
+  let cur = { ...prevOf(ex) };
+  const kq = Feedback.TEACH_CFG.kgQuick, rq = Feedback.TEACH_CFG.repsQuick;
+  openSheet(`<h3>🎓 ${L.t('teach.pickTitle')}</h3><div class="muted small">${L.t('teach.pickSub')}</div>
+    <div class="muted small">${L.t('edit.ex')}</div>${exGrid(ex, false)}
+    <div class="muted small">${L.t('cam.angle')}</div><div class="camgrid" id="tAng">${Feedback.TEACH_CFG.angles.map(a => `<button data-a="${a}">${camName(a)}</button>`).join('')}</div>
+    <div class="muted small">${L.t('w.weight')} (kg · 0 = ${L.t('bw')})</div>${stepper('tKg', cur.kg || 0, 2.5, x => L.nf(x, 2))}
+    <div class="camgrid kgq" id="tKgQ">${kq.map(k => `<button data-k="${k}">${k ? k : L.t('bw')}</button>`).join('')}</div>
+    <div class="muted small">${L.t('teach.plan')}</div>${stepper('tReps', cur.reps || 0, 1, x => String(x))}
+    <div class="camgrid kgq" id="tRepQ">${rq.map(r => `<button data-r="${r}">${r}</button>`).join('')}</div>
+    <div class="sheetfoot"><button class="grad" id="teachGo">${L.t('teach.go')}</button><div class="muted small" id="teachMiss"></div></div>`);
+  const sh = $('sheet');
+  const paint = () => { sh.querySelectorAll('#tAng button').forEach(x => x.classList.toggle('on', x.dataset.a === cur.angle));
+    const okk = !!(ex && cur.angle); $('teachGo').disabled = !okk; $('teachMiss').textContent = okk ? '' : L.t('teach.need'); };
+  const fill = () => { $('tKg').value = L.nf(cur.kg || 0, 2); $('tReps').value = String(cur.reps || 0); paint(); };
+  wireSteppers(sh); paint();
+  sh.querySelectorAll('.exgrid button').forEach(b => b.onclick = () => { if (b.dataset.ex === ex) return; ex = b.dataset.ex; sh.querySelectorAll('.exgrid button').forEach(x => x.classList.toggle('on', x === b)); cur = { ...prevOf(ex) }; fill(); });
+  sh.querySelectorAll('#tAng button').forEach(b => b.onclick = () => { cur.angle = b.dataset.a; paint(); });
+  sh.querySelectorAll('#tKgQ button').forEach(b => b.onclick = () => { $('tKg').value = L.nf(+b.dataset.k, 2); });
+  sh.querySelectorAll('#tRepQ button').forEach(b => b.onclick = () => { $('tReps').value = b.dataset.r; });
+  $('teachGo').onclick = () => { if (!ex || !cur.angle) return;
+    const kg = Math.max(0, parseNum($('tKg').value)), reps = Math.round(parseNum($('tReps').value)) || null;
+    closeSheet(); finishPending(); // the previous exercise's shadow set closes under the old choice
+    setTeachSel({ ex, angle: cur.angle, kg, reps, byEx: { ...byEx, [ex]: { angle: cur.angle, kg, reps } }, at: new Date().toISOString() }); // not setKgFor: the app's own kg guess stays untouched (shadow kgGuess)
+    // no manualEx: the app keeps guessing the exercise in shadow (compared with Rune's choice afterwards)
+    manualEx = null; lockEx = null; store.startSession(); store.touchActive({ manualEx: null, camera: Feedback.teachCamPos(cur.angle, ex, Camera.CAM_CFG.flip), camAsked: true });
+    lastActivity = Date.now(); teachSession();
+    if (TS.state === 'set') { const st = TS.sets[TS.sets.length - 1]; Object.assign(st, { ex, angle: cur.angle, kg, plannedReps: reps }); teachEv('params', { set: st.n, sel: { ex, angle: cur.angle, kg, reps } }); renderWorkout(); }
+    else { teachEv('params', { sel: { ex, angle: cur.angle, kg, reps } }); renderWorkout(); } // Rune 30.11: «Ta med en start knapp også etter input. Så er vi helt sikre.»
+    if (!teachAsk) showToast(L.t('teach.ready', { ex: exName(ex) })); };
+}
+let teachAsk = null;
+/* v8.53 whole-session recording (Rune 30.11: «Film hele økta. Data mellom settene kan brukes til å lære hva som ikke er reps …
+   Bør det være en avslutt sett-knapp også?»). In teach mode the recorder runs for the whole workout and is cut into back-to-back
+   chunks (Feedback.TEACH_CFG.chunkMs in pauses, maxChunkMs hard cap, and at every «Ferdig med settet»); each chunk = clip + its
+   landmarks + a label with the session id, a running chunk number and every set/pause interval that overlaps it. Markers:
+   setStart = parameters set / «Start sett» (the set begins a few seconds later), setEnd = «Ferdig med settet», confirm = reps
+   answered. Everything between a setEnd and the next setStart is pause (= not reps). The hidden counter runs in shadow; its sets
+   are logged as events (shadow sets during a pause are false positives). */
+const tNow = () => performance.now();
+function teachEv(k, x) { const e = { k, t: Math.round(tNow()), wall: new Date().toISOString(), ...(x || {}) }; TS.events.push(e); if (TS.events.length > 2000) TS.events.splice(0, 500); console.info('[teach]', k, e); return e; }
+function teachSession() { const a = store.active(); const sid = a ? a.id : 'nosession'; if (TS.sid !== sid) { Object.assign(TS, { sid, idx: 0, n: 0, state: 'pause', sets: [], events: [], chunks: [] }); TS.shadow.length = 0; } return TS; }
+// Shadow set (Rune 30.11: «Den kan selvsagt registrere i skygge så kan du sammenlikne etterpå»): what the counter would have saved.
+function teachShadowSet(ex, why) {
+  if (!ex || !counters[ex]) return null;
+  const c = counters[ex], bg = ex !== curEx(), reps = c.flush(); if (!reps) return null;
+  const e = { ex, reps, why, repTimes: (c.repTimes || []).map(t => Math.round(t * 1000)), kgGuess: kgFor(ex), at: Math.round((lastFrameT ?? 0) * 1000), inSet: TS.state === 'set' ? TS.n : null };
+  TS.shadow.push(e); if (TS.shadow.length > 50) TS.shadow.shift(); teachEv('shadowSet', { ex, reps, inSet: e.inSet });
+  restGate.rest((lastFrameT ?? 0) * 1000); if (barTr) barTr.reset();
+  if (bg) counters[ex] = mkCounter(ex); else { resetCounters(ex); if (Reps.AUTO_RESET_CFG && Reps.AUTO_RESET_CFG.mode === 'on') { picker.reset(); autoEx = null; } }
+  return null;
+}
+function teachShadowNow(since) { // shadow sets since the set started + the set in progress
+  const ce = curEx(), sets = TS.shadow.filter(x => x.at >= since - 1);
+  if (ce && counters[ce] && counters[ce].reps > 0) sets.push({ ex: ce, reps: counters[ce].reps, why: 'inProgress', repTimes: (counters[ce].repTimes || []).map(t => Math.round(t * 1000)), kgGuess: kgFor(ce), at: Math.round((lastFrameT ?? 0) * 1000) });
+  const exGuess = ce || (sets.length ? sets[sets.length - 1].ex : null);
+  return { reps: sets.reduce((n, x) => n + x.reps, 0), sets, exGuess, kgGuess: exGuess ? kgFor(exGuess) : null, mode: 'shadow' };
+}
+function teachSetStart(why) {
+  const t = teachSel(); if (!t || !t.ex || !t.angle) return openTeachPicker();
+  teachSession(); teachChunk('setStart'); /* the pause clip ends exactly at the Start tap */ TS.n++; TS.state = 'set'; lastActivity = Date.now();
+  resetCounters(); picker.reset(); autoEx = null; shownReps = -1;
+  const s = { n: TS.n, ex: t.ex, angle: t.angle, kg: t.kg, plannedReps: t.reps || null, start: Math.round(tNow()), end: null, reps: null, notASet: false, confirmed: false, shadow: null };
+  TS.sets.push(s); teachEv('setStart', { set: s.n, why, sel: { ex: s.ex, angle: s.angle, kg: s.kg, reps: s.plannedReps } }); renderWorkout();
+}
+// one chunk = [t0, t1] of the session film; the label lists the set + pause intervals overlapping it (times relative to the chunk)
+function teachChunkInfo(t0, t1, key, idx) {
+  const rel = t => +((t - t0) / 1000).toFixed(2), sets = TS.sets.filter(s => s.start < t1 && (s.end == null || s.end > t0));
+  const line = []; let from = -Infinity; // whole-session timeline: pause | set | pause | set …, then clipped to this chunk
+  for (const s of TS.sets) { line.push({ type: 'pause', a: from, b: s.start }); line.push({ type: 'set', set: s.n, a: s.start, b: s.end ?? Infinity }); from = s.end ?? Infinity; }
+  if (from !== Infinity) line.push({ type: 'pause', a: from, b: Infinity });
+  const ints = line.filter(x => x.a < t1 && x.b > t0 && x.b > x.a).map(x => ({ type: x.type, ...(x.set ? { set: x.set } : {}), from: rel(Math.max(t0, x.a)), to: rel(Math.min(t1, x.b)), startsHere: x.a >= t0, endsHere: x.b <= t1,
+    ...(x.type === 'set' ? { containsSet: true, marginS: Feedback.TEACH_CFG.marginS, buttonStart: x.a >= t0 ? rel(x.a) : null, buttonEnd: x.b <= t1 ? rel(x.b) : null } : {}) })); // set = the set lies inside [Start, Ferdig]; first rep is NOT at Start
+  return { session: TS.sid, idx, key, t0Ms: Math.round(t0), t1Ms: Math.round(t1), t0Wall: new Date(Date.now() - (tNow() - t0)).toISOString(), durationS: rel(t1), intervals: ints,
+    sets: sets.map(s => ({ ...s, start: rel(s.start), end: s.end == null ? null : rel(s.end), shadow: s.shadow ? { ...s.shadow, sets: s.shadow.sets.map(x => ({ ...x, repTimes: x.repTimes.map(rel), at: rel(x.at) })) } : null })),
+    events: TS.events.filter(e => e.t >= t0 && e.t <= t1).map(e => ({ ...e, t: rel(e.t) })),
+    shadowSets: TS.shadow.filter(x => x.at >= t0 && x.at <= t1).map(x => ({ ...x, repTimes: x.repTimes.map(rel), at: rel(x.at) })) };
+}
+function teachChunkLabel(info) {
+  const cs = info.sets, main = cs.filter(s => s.endsHere !== false).pop() || cs[cs.length - 1] || null;
+  const types = [...new Set(info.intervals.filter(iv => iv.to - iv.from > 0.05).map(iv => iv.type))], kind = types.length === 1 ? (types[0] === 'set' ? 'teachSet' : 'teachPause') : 'teachChunk';
+  return { kind, teach: true, ...(kind === 'teachPause' ? { gt: 0, notASet: true } : {}), ...(kind === 'teachSet' && main ? { reps: main.confirmed ? main.reps : null, notASet: !!main.notASet } : {}), session: info.session, idx: info.idx, confirmed: cs.every(s => s.confirmed || s.end == null), intervals: info.intervals,
+    sets: cs.map(s => Feedback.teachLabel({}, { ex: s.ex, angle: s.angle, kg: s.kg }, { confirmed: s.confirmed, reps: s.reps, notASet: s.notASet, planned: s.plannedReps, shadow: s.shadow, app: APP_VERSION })).map((l, i) => ({ ...l, set: cs[i].n, start: cs[i].start, end: cs[i].end })),
+    exercise: main ? main.ex : null, angle: main ? main.angle : null, app: APP_VERSION };
+}
+function teachChunk(why) { // cut the running segment (the next one starts at once: no gap) and queue it
+  if (!fb.rec || !teachOn()) return null;
+  if (why !== 'end' && tNow() - fb.rec.t0() < Feedback.TEACH_CFG.minChunkMs) { teachEv('cutMerged', { why }); return null; } // v8.53: no sub-second pieces
+  teachSession(); const idx = ++TS.idx, key = 'tc-' + TS.sid + '-' + String(idx).padStart(4, '0'), t = teachSel() || {};
+  const tCut = Math.ceil(tNow()); /* ceil: events are stored rounded, so a marker logged just before the cut stays inside this chunk */ TS.chunks.push({ key, idx, t0: fb.rec.t0(), t1: tCut, why }); if (TS.chunks.length > 400) TS.chunks.shift();
+  return fbCut({ exercise: t.ex || null, reps: null, kg: t.kg ?? null, teach: true }, key, seg => { const c = TS.chunks.find(x => x.key === key); if (c) c.t0 = seg.t0; return teachChunkLabel(teachChunkInfo(seg.t0, tCut, key, idx)); }, tCut);
+}
+async function teachRelabel(setN) { // a confirm after the chunk(s) holding the set were cut: rebuild their labels
+  const s = TS.sets.find(x => x.n === setN); if (!s) return;
+  for (const c of TS.chunks.filter(c => c.t1 != null && s.start < c.t1 && (s.end ?? Infinity) > c.t0)) {
+    const lab = teachChunkLabel(teachChunkInfo(c.t0, c.t1, c.key, c.idx));
+    if (fb.cutting[c.key]) await fb.cutting[c.key].catch(() => {});
+    try { if (!(await fbQueue().label(c.key, lab))) fb.early[c.key] = lab; } catch (e) { console.warn('teach label', e); }
+  }
+  fbUpload();
+}
+// «Ferdig med settet»: set end marker, chunk cut here, then one tap confirms the planned reps (fix / «Ikke et sett»).
+function teachSetEnd() {
+  teachSession(); const s = TS.sets[TS.sets.length - 1];
+  if (!s || TS.state !== 'set') return;
+  s.end = Math.round(tNow()); s.shadow = teachShadowNow(s.start); TS.state = 'pause'; lastActivity = Date.now();
+  teachEv('setEnd', { set: s.n }); resetCounters(); picker.reset(); autoEx = null; shownReps = -1;
+  teachChunk('setEnd');
+  teachAsk = { n: s.n };
+  const n = Feedback.TEACH_CFG.repQuick, pr = s.plannedReps;
+  openSheet(`<h3>${L.t('teach.q')}</h3><div class="muted">${esc([exName(s.ex), camName(s.angle), L.kgf(s.kg)].join(' · '))}</div>
+    <input class="val repin" id="tcReps" inputmode="numeric" type="text" value="${pr || ''}" placeholder="–" aria-label="${L.t('w.repsL')}">
+    <div class="repgrid" id="tcQ">${Array.from({ length: n }, (_, i) => `<button data-n="${i + 1}" class="${pr === i + 1 ? 'on' : ''}">${i + 1}</button>`).join('')}</div>
+    <div class="sheetfoot"><button class="grad" id="tcOk" ${pr ? '' : 'disabled'}>${pr ? L.t('teach.okN', { n: pr }) : L.t('teach.ok')}</button><div class="btns"><button class="ghost" id="tcNo">${L.t('teach.notSet')}</button></div></div>`, () => { if (teachAsk && teachAsk.n === s.n) teachAsk = null; });
+  const inp = $('tcReps'), upd = () => { const r = Math.round(parseNum(inp.value)); $('tcOk').disabled = !(r > 0); $('tcOk').textContent = r > 0 ? L.t('teach.okN', { n: r }) : L.t('teach.ok'); };
+  inp.oninput = upd;
+  $('sheet').querySelectorAll('#tcQ button').forEach(b => b.onclick = () => { inp.value = b.dataset.n; $('sheet').querySelectorAll('#tcQ button').forEach(x => x.classList.toggle('on', x === b)); upd(); });
+  const done = async ans => {
+    teachAsk = null; closeSheet(); lastActivity = Date.now();
+    s.confirmed = true; s.notASet = !!ans.notASet || !(ans.reps > 0); s.reps = s.notASet ? 0 : Math.round(ans.reps);
+    teachEv('confirm', { set: s.n, reps: s.reps, notASet: s.notASet, planned: s.plannedReps });
+    if (!s.notASet) { const cam = Camera.forSet(camPos(), s.ex); store.addSet({ exercise: s.ex, reps: s.reps, kg: s.kg, ...(cam ? { camera: cam } : {}) }); } // a normal set: history + Strava as usual
+    showToast(s.notASet ? L.t('teach.gone') : L.t('teach.saved', { n: s.reps })); renderWorkout();
+    await teachRelabel(s.n);
+  };
+  $('tcOk').onclick = () => { const r = parseNum(inp.value); if (r > 0) done({ reps: r }); };
+  $('tcNo').onclick = () => done({ notASet: true });
+  renderWorkout();
+}
+// chunk clock: pauses are cut every chunkMs, a running set only at maxChunkMs (so a set normally sits in one chunk)
+setInterval(() => { if (!teachOn() || cur !== 'okt' || !fb.rec || !fb.rec.active()) return; const age = tNow() - fb.rec.t0(), C = Feedback.TEACH_CFG;
+  if (age > (TS.state === 'set' ? C.maxChunkMs : C.chunkMs)) teachChunk('time'); }, 1000);
+$('teachNext').onclick = () => openTeachPicker();
+document.querySelector('#teachBar .teachInfo').onclick = () => openTeachPicker(); // tap «Knebøy · 80 kg · 8 reps» to change kg/reps
+$('teachDone').onclick = () => teachSetEnd();
+$('teachStart').onclick = () => teachSetStart('again');
 $('camBtn').onclick = () => openCamPicker(renderWorkout);
 // v8.37 / v8.52d: when the camera starts and no position is set, a small one-tap card under the top bar.
 // Last position is pre-selected; «Annet …» opens the full picker; ✕ or timeout dismisses it.
@@ -794,7 +955,7 @@ function hideCamAsk(reason) {
   }
 }
 function maybeAskCam() {
-  const a = store.active(); if (!a || cur !== 'okt' || !camAskReady(a)) return;
+  const a = store.active(); if (!a || cur !== 'okt' || teachOn() || !camAskReady(a)) return;
   if (CAM_ASK_CFG.mode === 'shadow') store.touchActive({ camAsked: true });
   else store.touchActive({ camAskCount: (a.camAskCount || 0) + 1, camAskHiddenAt: 0 });
   const last = JSON.parse(LS.getItem('repcam.cam.last') || 'null'), opts = last ? [last] : [{ dir: 'rear', deg: 45, side: null }, { dir: 'front', deg: 45, side: null }, { dir: 'side', deg: 90, side: null }];
@@ -811,7 +972,7 @@ function maybeAskCam() {
 }
 function hideKgAsk() { const el = $('kgAsk'); if (el) el.style.display = 'none'; }
 function maybeAskKg(ex) {
-  if (!ex || KG_SUGGEST_CFG.mode === 'off' || cur !== 'okt') return;
+  if (!ex || KG_SUGGEST_CFG.mode === 'off' || cur !== 'okt' || teachOn()) return;
   const a = store.active(); if (!a) return;
   if ($('camAsk') && $('camAsk').style.display !== 'none') return;
   const d = kgDecision(kgState(ex)); if (d.suggest == null) return;
@@ -833,7 +994,7 @@ function enterWorkout() {
     const a = store.active(); if (!a) return; const s = Math.floor((Date.now() - new Date(a.start)) / 1000);
     $('elapsed').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
     if (document.visibilityState === 'visible') { if (s % 5 === 0) store.touchActive({ seen: Date.now() }); }
-    if (camLive() && Date.now() - lastActivity > IDLE_END_MS) { endedByIdle = true; location.hash = '#/'; }
+    if (camLive() && Date.now() - lastActivity > (teachOn() ? Feedback.TEACH_CFG.idleEndMs : IDLE_END_MS)) { endedByIdle = true; location.hash = '#/'; }
   }, 1000);
 }
 function setStartUI(resume) {
@@ -846,7 +1007,7 @@ let endedByIdle = false, endAt = null, hiddenAt = 0;
 // Backgrounded (other app, lock screen) or camera killed by iOS: keep the session, save any half-counted set, and come back without extra taps.
 function onHide() {
   if (cur !== 'okt' || !store.active()) return;
-  hiddenAt = Date.now(); camEv('hide'); finishPending(); fbStop();
+  hiddenAt = Date.now(); camEv('hide'); finishPending(); if (teachOn()) { teachEv('hide'); teachChunk('hide'); } fbStop();
   store.touchActive({ seen: hiddenAt, manualEx });
 }
 function onShow() {
@@ -926,9 +1087,9 @@ document.addEventListener('visibilitychange', () => document.visibilityState ===
 addEventListener('pagehide', onHide);
 addEventListener('pageshow', e => { if (e.persisted) onShow(); });
 function leaveWorkout() {
-  finishPending();
+  let pEnd = null; finishPending(); if (teachOn() && fb.rec) { teachSession(); if (TS.state === 'set') { const st = TS.sets[TS.sets.length - 1]; st.end = Math.round(tNow()); teachEv('setEnd', { set: st.n, why: 'sessionEnd' }); TS.state = 'pause'; } teachEv('sessionEnd'); pEnd = teachChunk('end'); }
   hideToast(); clearInterval(tick); cancelAnimationFrame(raf); raf = 0; wake.off(); fbStop();
-  stream?.getTracks().forEach(t => t.stop()); stream = null; v.srcObject = null;
+  { const st = stream, stopTracks = () => st?.getTracks().forEach(t => t.stop()); if (pEnd) pEnd.catch(() => {}).finally(stopTracks); else stopTracks(); } /* v8.53: the last teach chunk is flushed before the camera stops (else its blob could be empty) */ stream = null; v.srcObject = null;
   const sum = store.endSession(endAt || new Date()), idle = endedByIdle; endedByIdle = false; endAt = null;
   if (sum && sum.sets) { queueStrava(sum); stravaSync(); setTimeout(() => showSummary(sum, idle), 150); }
 }
@@ -981,7 +1142,7 @@ function runCam(camP, resume) {
     st.textContent = L.t('start.model');
     if (!modelP) modelP = initModel().then(m => landmarker = m);
     return modelP;
-  }).then(() => { pending = false; if (cur !== 'okt') { stream?.getTracks().forEach(t => t.stop()); stream = null; return; } $('start').style.display = 'none'; st.textContent = ''; lastActivity = Date.now(); if (!fb.rec) fbStart(); renderWorkout(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); setTimeout(maybeAskCam, 600); })
+  }).then(() => { pending = false; if (cur !== 'okt') { stream?.getTracks().forEach(t => t.stop()); stream = null; return; } $('start').style.display = 'none'; st.textContent = ''; lastActivity = Date.now(); if (!fb.rec) fbStart(); renderWorkout(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); setTimeout(teachOn() ? () => { if (cur === 'okt' && !$('sheet').classList.contains('on')) openTeachPicker(); } : maybeAskCam, 600); })
   .catch(e => { pending = false; console.warn(e); if (resume && cur === 'okt') { setStartUI(true); return; } $('start').style.display = 'flex'; st.textContent = L.t('start.err', { m: e.message }); showHelp(e); go.disabled = false; go.textContent = L.t('start.retry'); });
 }
 // Both buttons: getUserMedia MUST be the first call, synchronous in the tap (iOS user activation); the motion-sensor
@@ -1072,7 +1233,8 @@ function processFrame(lm, ts, asp, sensor) {
   setToastTick();
   fbSample(lm, ts);
   if (fb.rec && reps > shownReps) for (let i = Math.max(shownReps, 0); i < reps; i++) fb.repT.push(ts);
-  if (fb.rec && reps === 0 && !Reps.IDS.some(id => counters[id].tentative) && ts - fb.lastTrim > 2000) {
+  if (fb.rec && teachOn()) { /* v8.53: never trimmed — the whole session is filmed, chunked by teachChunk */ }
+  else if (fb.rec && reps === 0 && !Reps.IDS.some(id => counters[id].tentative) && ts - fb.lastTrim > 2000) {
     // v8.51: do not discard a segment that still holds a complete unsaved set (trimIdle used to drop the video
     // of a set when currentReps hit 0 before autosave). Shadow: log and still trim (old path decides).
     const splitMode = Reps.CUT_SAVE_CFG ? Reps.CUT_SAVE_CFG.mode : 'off';
@@ -1080,7 +1242,7 @@ function processFrame(lm, ts, asp, sensor) {
     if (held && splitMode !== 'off') { (fb.splitLog ||= []).push({ trimSkip: true, mode: splitMode, t: +(ts / 1000).toFixed(2) }); if (splitMode === 'on') { fb.lastTrim = ts; } else { fb.lastTrim = ts; fb.rec.trimIdle(30e3); } }
     else { fb.lastTrim = ts; fb.rec.trimIdle(30e3); }
   }
-  if (reps !== shownReps) { if (reps > shownReps && shownReps >= 0) navigator.vibrate?.(30); shownReps = reps; $('reps').textContent = reps; lastRepWall = Date.now(); if (reps > 0) lastActivity = Date.now(); }
+  if (reps !== shownReps) { if (reps > shownReps && shownReps >= 0 && !teachOn()) navigator.vibrate?.(30); shownReps = reps; $('reps').textContent = reps; lastRepWall = Date.now(); if (reps > 0) lastActivity = Date.now(); }
   if (reps > 0 && (Date.now() - lastRepWall > AUTOSAVE_MS || (ex && counters[ex].plateEnded))) finishPending(); // v8.45: plate rack-and-still ends the set (on-mode only)
   const hd = !cam && lm && (tracking || !ex) ? 'none' : 'block', ro = 276.5 * (1 - (ex ? counters[ex].progress() : 0)), dd = POWER_CFG.dom === 'on';
   if (!dd || hd !== hintDisp) { $('hint').style.display = hd; hintDisp = hd; } // v8.48: style writes only on change (repcam.domDiff=off = every frame)
