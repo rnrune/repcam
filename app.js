@@ -17,7 +17,7 @@ const IDLE_END_MS = +(LS.getItem('repcam.idleEndMs') || 10 * 60e3); // on screen
 // for AWAY_END_MS (default 30 min), measured from the last rep, and the app was away (background or closed).
 const AWAY_END_MS = +(LS.getItem('repcam.awayEndMs') || 30 * 60e3);
 const wake = Wake.createWake();
-const APP_VERSION = '8.53';
+const APP_VERSION = '8.54';
 let lastVW = 0, lastVH = 0; // v8.34: last non-zero camera size (aspect + clip meta)
 /* v8.31 dips kill switch: localStorage repcam.dipsFix = off (both off) | shadow (dismount check logs only) */
 { const m = localStorage.getItem('repcam.dipsFix'); if (m === 'off') { Reps.EX.dips.ampIdle = null; Reps.EX.dips.tailTop = null; } else if (m === 'shadow') Reps.EX.dips.tailTop.mode = 'shadow'; }
@@ -280,6 +280,17 @@ const fbOn = () => teachOn() && typeof MediaRecorder !== 'undefined' && !!(windo
    warning (#recWarn) and is logged (clip meta camLog + skips). Kill switches: repcam.camHeal=off (no re-acquire/restart, the old
    behaviour; logging + warning stay), repcam.recWarn=off (no warning). */
 const CAM_HEAL = { on: LS.getItem('repcam.camHeal') !== 'off', warn: LS.getItem('repcam.recWarn') !== 'off', stallMs: 2500, retryMs: 5000, gumTimeoutMs: 6000, maxTries: 3, recGraceMs: 4000, warnAfterMs: 5000, skipShowMs: 10000 };
+/* v8.54 (Rune 1.12: «Kan vi lage det slik at det holder å godkjenne kamera og motion sensor én gang per økt? … Jeg tror den godkjenningen
+   stoppet et par av settene mine.»). The camera + motion permission is asked once, in the «Start økt» tap; the stream and the motion
+   listener live for the whole workout (sets, pauses, segment cuts never touch them). What used to ask again: (a) a track that iOS only
+   MUTED (app switch, notification, Control Center) was re-acquired with a new getUserMedia at once → a new camera prompt on iOS;
+   (b) a getUserMedia that waited > 6 s on the prompt was thrown away even when Rune then tapped «Tillat» → big «Fortsett» + one more
+   prompt; (c) a page reload by iOS lost the teach state (set in progress, unconfirmed set, chunk numbers) and opened the picker again.
+   Now: a muted live track gets CAM_KEEP.muteGraceMs to unmute before any re-acquire; a late stream is used instead of discarded; a dead
+   camera is re-acquired in the next «Start sett»/«Ferdig» tap AFTER the marker is stored (the tap is never blocked); the teach state is
+   saved in localStorage and restored (clock-shifted) after a reload. Kill switch: localStorage repcam.camKeep = off (old behaviour). */
+const CAM_KEEP = { on: LS.getItem('repcam.camKeep') !== 'off', muteGraceMs: 10000 };
+let gumN = 0, motionAskN = 0;
 let vidFrameAt = 0, vidAdv = false, vidCT = -1, vidSeq = 0, detSeq = -1, detCT = -1, lastDet = 0, noPersonSince = 0, drawn = false, du = null, ringOff = null, hintDisp = null, stallSince = 0, healTries = 0, lastHeal = 0, recBadSince = 0, lastRecFix = 0, skipAt = 0, skipWhy = '';
 function camEv(k, x) { try { const tr = stream && stream.getVideoTracks()[0]; const e = { t: Date.now(), k, vis: document.visibilityState, live: tr ? tr.readyState : null, muted: tr ? !!tr.muted : null, rec: !!(fb.rec && fb.rec.active()), ...(x || {}) };
   (fb.camLog ||= []).push(e); if (fb.camLog.length > 40) fb.camLog.shift(); console.info('[cam]', k, e); } catch (er) {} }
@@ -301,14 +312,16 @@ function fbSkip(why, x) { if (!fbOn()) return; skipAt = performance.now(); skipW
 const trackMuted = () => { const tr = stream && stream.getVideoTracks()[0]; return !!(tr && tr.muted); };
 function watchFrames(el) { if (!el || !el.requestVideoFrameCallback) return; el.requestVideoFrameCallback(() => { vidFrameAt = performance.now(); vidAdv = true; if (el === v) { vidSeq++; watchFrames(el); } }); }
 function gumT(p) { if (!CAM_HEAL.on) return p; let done = false; return new Promise((res, rej) => { const tm = setTimeout(() => { done = true; camEv('gumTimeout'); rej(Object.assign(new Error('camera timeout'), { name: 'Timeout' })); }, CAM_HEAL.gumTimeoutMs);
-  p.then(st => { clearTimeout(tm); if (done) st.getTracks().forEach(t => t.stop()); else res(st); }, e => { clearTimeout(tm); camEv('gumFail', { msg: e && e.name }); if (!done) rej(e); }); }); }
+  p.then(st => { clearTimeout(tm); if (!done) return res(st); if (CAM_KEEP.on && cur === 'okt' && !camLive() && !pending) { camEv('gumLate'); runCam(Promise.resolve(st), true); } else st.getTracks().forEach(t => t.stop()); }, e => { clearTimeout(tm); camEv('gumFail', { msg: e && e.name }); if (!done) rej(e); }); }); }
 function fbQueue() {
   if (fb.q) return fb.q;
   const rnd = b => crypto.getRandomValues(b);
   if (!LS.getItem(Feedback.KEYS.inst)) { LS.setItem(Feedback.KEYS.inst, Feedback.rid(12, rnd)); LS.setItem(Feedback.KEYS.tok, Feedback.rid(32, rnd)); }
   const send = Feedback.httpSender({ base: window.REPCAM_STRAVA.workerUrl, inst: LS.getItem(Feedback.KEYS.inst), tok: LS.getItem(Feedback.KEYS.tok), fetch: (...x) => fetch(...x) });
   try { navigator.storage?.persist?.(); } catch {} // v8.18: ask iOS not to evict the local clip queue
-  return fb.q = Feedback.createQueue({ kv: Feedback.idbKV(), send, maxBackoffMs: Feedback.QUEUE_CFG.maxBackoffMs });
+  fb.q = Feedback.createQueue({ kv: Feedback.idbKV(), send, maxBackoffMs: Feedback.QUEUE_CFG.maxBackoffMs });
+  setTimeout(() => fb.q.compact().then(n => { if (n) camEv('idbSlim', { n }); }).catch(() => {}), 3000); // v8.54: old uploaded records lose their heavy meta
+  return fb.q;
 }
 function fbStart() {
   fbStop(true);
@@ -341,7 +354,7 @@ async function fbCut1(pred, setTs, label, tCut) {
   const lm = lmAll.filter(a => a[0] >= t0).map(a => [rel(a[0]), ...a.slice(1)]);
   const poseRate = Feedback.clipRate(lm); /* v8.30: rate of THIS clip's logged frames (mean step); poseRateSeg = detector step stats since the last cut (median-based, was `poseRate` ≤8.29) */
   const id = Date.now().toString(36) + Feedback.rid(4, b => crypto.getRandomValues(b));
-  const meta = { id, app: APP_VERSION, created: new Date().toISOString(), setTs, pred, manualEx: !!manualEx, teach: teachOn() && String(setTs).startsWith('tc-') ? { on: true, sel: teachSel(), ...teachChunkInfo(seg.t0, tCut ?? seg.t1, setTs, +String(setTs).slice(-4)) } : null, /* v8.53: session id, chunk number, set/pause intervals, markers, shadow */
+  const meta = { id, app: APP_VERSION, created: new Date().toISOString(), setTs, pred, manualEx: !!manualEx, teach: teachOn() && String(setTs).startsWith('tc-') ? { on: true, sel: teachSel(), ...teachChunkInfo(seg.t0, tCut ?? seg.t1, setTs, +((String(setTs).match(/-(\d{4})(?:-[a-z0-9]+)?$/) || [])[1] || 0)) } : null, /* v8.53: session id, chunk number, set/pause intervals, markers, shadow */
     power: { ...POWER_CFG.log, bar: POWER_CFG.bar, draw: POWER_CFG.draw.mode, dom: POWER_CFG.dom, idle: POWER_CFG.idle.mode, dupMode: POWER_CFG.dup.mode }, /* v8.48; v8.49: dupMode (was `dup`, which overwrote the duplicate count) */ storage: fb.storage || null, /* v8.49 */
     camLog: (fb.camLog || []).slice(-40), skips: (() => { try { const a = JSON.parse(LS.getItem('repcam.fb.skips') || '[]'); LS.removeItem('repcam.fb.skips'); return a.length ? a : null; } catch { return null; } })(), /* v8.46 */
     camera, ruleLog, sigLog, splitLog, pauseLog, shortLog, exFixLog, fitDiag: fb.fitDiag || null, restShadow, barShadow, tempoShadow, plateLog, plateTrack: plAll.length ? { v: APP_VERSION, hz: plateTr.cfg.hz, w: plWH && plWH[0], h: plWH && plWH[1], mode: Plate.PLATE_MODE.mode, track: plAll.filter(a => a[0] >= t0).map(a => [rel(a[0]), a[1], a[2]]) } : null, poseRate, poseRateSeg, repTimes: repT.map(rel), durationS: rel(seg.t1), facing, viewHint: fbViewHint(lm),
@@ -633,7 +646,7 @@ const motion = { state: 'off', gyro: 0, acc: 0, last: 0,
     if (!DME) { motion.state = 'unavailable'; return; }
     if (typeof DME.requestPermission !== 'function') return motion.listen(); // Android / desktop: no prompt
     if (motion.state === 'denied') return; // iOS won't ask again; vision fallback
-    motion.state = 'asking';
+    motion.state = 'asking'; motionAskN++;
     // an error (e.g. no user activation) is not a denial: the next tap (Fortsett) tries again
     try { DME.requestPermission().then(r => { if (r === 'granted') { motion.state = 'off'; motion.listen(); } else motion.state = 'denied'; LS.setItem('repcam.motion', r); }, () => { motion.state = 'error'; }); }
     catch { motion.state = 'error'; }
@@ -823,7 +836,7 @@ function openTeachPicker() {
     setTeachSel({ ex, angle: cur.angle, kg, reps, byEx: { ...byEx, [ex]: { angle: cur.angle, kg, reps } }, at: new Date().toISOString() }); // not setKgFor: the app's own kg guess stays untouched (shadow kgGuess)
     // no manualEx: the app keeps guessing the exercise in shadow (compared with Rune's choice afterwards)
     manualEx = null; lockEx = null; store.startSession(); store.touchActive({ manualEx: null, camera: Feedback.teachCamPos(cur.angle, ex, Camera.CAM_CFG.flip), camAsked: true });
-    lastActivity = Date.now(); teachSession();
+    lastActivity = Date.now(); teachSession(); TS.picked = true;
     if (TS.state === 'set') { const st = TS.sets[TS.sets.length - 1]; Object.assign(st, { ex, angle: cur.angle, kg, plannedReps: reps }); teachEv('params', { set: st.n, sel: { ex, angle: cur.angle, kg, reps } }); renderWorkout(); }
     else { teachEv('params', { sel: { ex, angle: cur.angle, kg, reps } }); renderWorkout(); } // Rune 30.11: «Ta med en start knapp også etter input. Så er vi helt sikre.»
     if (!teachAsk) showToast(L.t('teach.ready', { ex: exName(ex) })); };
@@ -837,8 +850,16 @@ let teachAsk = null;
    answered. Everything between a setEnd and the next setStart is pause (= not reps). The hidden counter runs in shadow; its sets
    are logged as events (shadow sets during a pause are false positives). */
 const tNow = () => performance.now();
-function teachEv(k, x) { const e = { k, t: Math.round(tNow()), wall: new Date().toISOString(), ...(x || {}) }; TS.events.push(e); if (TS.events.length > 2000) TS.events.splice(0, 500); console.info('[teach]', k, e); return e; }
-function teachSession() { const a = store.active(); const sid = a ? a.id : 'nosession'; if (TS.sid !== sid) { Object.assign(TS, { sid, idx: 0, n: 0, state: 'pause', sets: [], events: [], chunks: [] }); TS.shadow.length = 0; } return TS; }
+function teachEv(k, x) { const e = { k, t: Math.round(tNow()), wall: new Date().toISOString(), ...(x || {}) }; TS.events.push(e); if (TS.events.length > 2000) TS.events.splice(0, 500); console.info('[teach]', k, e); teachSave(); return e; }
+function teachSession() { const a = store.active(); const sid = a ? a.id : 'nosession'; if (TS.sid !== sid) { Object.assign(TS, { sid, idx: 0, n: 0, state: 'pause', sets: [], events: [], chunks: [], restored: false, picked: false }); TS.shadow.length = 0; if (CAM_KEEP.on) teachLoad(sid); } return TS; }
+// v8.54: teach state survives a page reload (iOS reloaded the page twice on 1.12, mid set / before the confirm). Times are performance.now()
+// of the old page, shifted onto the new page's clock via the wall-clock origin.
+const PAGE_ID = Math.random().toString(36).slice(2, 6), TEACH_TS = 'repcam.teach.ts', tOrigin = () => Date.now() - performance.now();
+function teachSave() { if (!CAM_KEEP.on || !TS.sid || TS.sid === 'nosession') return; try { LS.setItem(TEACH_TS, JSON.stringify({ sid: TS.sid, picked: !!TS.picked, idx: TS.idx, n: TS.n, state: TS.state, sets: TS.sets, events: TS.events.slice(-300), chunks: TS.chunks.filter(c => c.t1 != null).slice(-60), origin: tOrigin(), at: Date.now() })); } catch (e) {} }
+function teachLoad(sid) { try { const o = JSON.parse(LS.getItem(TEACH_TS) || 'null'); if (!o || o.sid !== sid) return false;
+  const d = o.origin - tOrigin(), sh = x => x == null ? x : Math.round(x + d);
+  Object.assign(TS, { picked: !!o.picked, idx: o.idx || 0, n: o.n || 0, state: o.state === 'set' ? 'set' : 'pause', sets: (o.sets || []).map(s => ({ ...s, start: sh(s.start), end: sh(s.end) })), events: (o.events || []).map(e => ({ ...e, t: sh(e.t) })), chunks: (o.chunks || []).map(c => ({ ...c, t0: sh(c.t0), t1: sh(c.t1) })), restored: true });
+  teachEv('reload', { gapMs: Math.round(Date.now() - (o.at || Date.now())), state: TS.state, sets: TS.sets.length }); camEv('teachRestore', { state: TS.state, n: TS.n }); return true; } catch (e) { return false; } }
 // Shadow set (Rune 30.11: «Den kan selvsagt registrere i skygge så kan du sammenlikne etterpå»): what the counter would have saved.
 function teachShadowSet(ex, why) {
   if (!ex || !counters[ex]) return null;
@@ -885,8 +906,8 @@ function teachChunkLabel(info) {
 function teachChunk(why) { // cut the running segment (the next one starts at once: no gap) and queue it
   if (!fb.rec || !teachOn()) return null;
   if (why !== 'end' && tNow() - fb.rec.t0() < Feedback.TEACH_CFG.minChunkMs) { teachEv('cutMerged', { why }); return null; } // v8.53: no sub-second pieces
-  teachSession(); const idx = ++TS.idx, key = 'tc-' + TS.sid + '-' + String(idx).padStart(4, '0'), t = teachSel() || {};
-  const tCut = Math.ceil(tNow()); /* ceil: events are stored rounded, so a marker logged just before the cut stays inside this chunk */ TS.chunks.push({ key, idx, t0: fb.rec.t0(), t1: tCut, why }); if (TS.chunks.length > 400) TS.chunks.shift();
+  teachSession(); const idx = ++TS.idx, key = 'tc-' + TS.sid + '-' + String(idx).padStart(4, '0') + '-' + PAGE_ID, /* v8.54: + page id, so a key is unique even if the number ever restarts (1.12: labels overwrote older chunks) */ t = teachSel() || {};
+  const tCut = Math.ceil(tNow()); /* ceil: events are stored rounded, so a marker logged just before the cut stays inside this chunk */ TS.chunks.push({ key, idx, t0: fb.rec.t0(), t1: tCut, why }); if (TS.chunks.length > 400) TS.chunks.shift(); teachSave(); /* v8.54: chunk numbers survive a reload (no duplicate keys) */
   return fbCut({ exercise: t.ex || null, reps: null, kg: t.kg ?? null, teach: true }, key, seg => { const c = TS.chunks.find(x => x.key === key); if (c) c.t0 = seg.t0; return teachChunkLabel(teachChunkInfo(seg.t0, tCut, key, idx)); }, tCut);
 }
 async function teachRelabel(setN) { // a confirm after the chunk(s) holding the set were cut: rebuild their labels
@@ -905,6 +926,9 @@ function teachSetEnd() {
   s.end = Math.round(tNow()); s.shadow = teachShadowNow(s.start); TS.state = 'pause'; lastActivity = Date.now();
   teachEv('setEnd', { set: s.n }); resetCounters(); picker.reset(); autoEx = null; shownReps = -1;
   teachChunk('setEnd');
+  teachConfirm(s);
+}
+function teachConfirm(s) { // v8.54: own function so it can be reopened after a reload
   teachAsk = { n: s.n };
   const n = Feedback.TEACH_CFG.repQuick, pr = s.plannedReps;
   openSheet(`<h3>${L.t('teach.q')}</h3><div class="muted">${esc([exName(s.ex), camName(s.angle), L.kgf(s.kg)].join(' · '))}</div>
@@ -931,8 +955,10 @@ setInterval(() => { if (!teachOn() || cur !== 'okt' || !fb.rec || !fb.rec.active
   if (age > (TS.state === 'set' ? C.maxChunkMs : C.chunkMs)) teachChunk('time'); }, 1000);
 $('teachNext').onclick = () => openTeachPicker();
 document.querySelector('#teachBar .teachInfo').onclick = () => openTeachPicker(); // tap «Knebøy · 80 kg · 8 reps» to change kg/reps
-$('teachDone').onclick = () => teachSetEnd();
-$('teachStart').onclick = () => teachSetStart('again');
+// v8.54: the marker is stored first; a dead camera is re-acquired in the same tap (a user gesture, so iOS may show its prompt, but the set has already started)
+function tapCam() { if (CAM_KEEP.on && cur === 'okt' && !pending && !camLive()) { camEv('tapReacquire'); runCam(getCam(facing), true); } }
+$('teachDone').onclick = () => { teachSetEnd(); tapCam(); };
+$('teachStart').onclick = () => { teachSetStart('again'); tapCam(); };
 $('camBtn').onclick = () => openCamPicker(renderWorkout);
 // v8.37 / v8.52d: when the camera starts and no position is set, a small one-tap card under the top bar.
 // Last position is pre-selected; «Annet …» opens the full picker; ✕ or timeout dismisses it.
@@ -988,6 +1014,7 @@ function maybeAskKg(ex) {
 function enterWorkout() {
   const resumed = !!store.active();
   const a = store.startSession(); resetCounters(); recognizer.reset(); picker.reset(); camGate.reset(); restGate.rest(-1e12); camPaused = false; motion.resume(); autoEx = null; manualEx = a.manualEx || null; lastActivity = Date.now(); renderWorkout();
+  if (teachOn()) { teachSession(); renderWorkout(); } // v8.54: restored teach state (set in progress) shows at once
   wake.on(); storeCheck('start'); try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (er) {} // v8.49
   if (!stream && !pending) { setStartUI(resumed); if (resumed) runCam(getCam(facing), true); }
   clearInterval(tick); tick = setInterval(() => {
@@ -1080,14 +1107,14 @@ v.addEventListener('resize', () => fitStageSoon(false)); // the stream's resolut
 function resumeCam() {
   if (pending || cur !== 'okt') return;
   motion.resume();
-  if (camLive() && !(CAM_HEAL.on && trackMuted())) { if (v.paused) v.play().catch(() => setStartUI(true)); if (!fb.rec || (CAM_HEAL.on && !fb.rec.active())) fbStart(); return; }
+  if (camLive() && (CAM_KEEP.on || !(CAM_HEAL.on && trackMuted()))) { if (v.paused) v.play().catch(() => setStartUI(true)); if (!fb.rec || (CAM_HEAL.on && !fb.rec.active())) fbStart(); return; }
   camEv('resumeReacquire'); runCam(gumT(getCam(facing)), true); // no gesture: works if iOS still has permission; otherwise the big «Fortsett» shows
 }
 document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' ? onHide() : onShow());
 addEventListener('pagehide', onHide);
 addEventListener('pageshow', e => { if (e.persisted) onShow(); });
 function leaveWorkout() {
-  let pEnd = null; finishPending(); if (teachOn() && fb.rec) { teachSession(); if (TS.state === 'set') { const st = TS.sets[TS.sets.length - 1]; st.end = Math.round(tNow()); teachEv('setEnd', { set: st.n, why: 'sessionEnd' }); TS.state = 'pause'; } teachEv('sessionEnd'); pEnd = teachChunk('end'); }
+  let pEnd = null; finishPending(); if (teachOn() && fb.rec) { teachSession(); if (TS.state === 'set') { const st = TS.sets[TS.sets.length - 1]; st.end = Math.round(tNow()); teachEv('setEnd', { set: st.n, why: 'sessionEnd' }); TS.state = 'pause'; } teachEv('sessionEnd'); pEnd = teachChunk('end'); } try { LS.removeItem(TEACH_TS); } catch (e) {}
   hideToast(); clearInterval(tick); cancelAnimationFrame(raf); raf = 0; wake.off(); fbStop();
   { const st = stream, stopTracks = () => st?.getTracks().forEach(t => t.stop()); if (pEnd) pEnd.catch(() => {}).finally(stopTracks); else stopTracks(); } /* v8.53: the last teach chunk is flushed before the camera stops (else its blob could be empty) */ stream = null; v.srcObject = null;
   const sum = store.endSession(endAt || new Date()), idle = endedByIdle; endedByIdle = false; endAt = null;
@@ -1116,7 +1143,7 @@ function getCam(f) {
   const md = navigator.mediaDevices;
   if (!md?.getUserMedia) return Promise.reject(Object.assign(new Error('getUserMedia missing'), { name: 'NoMediaDevices' }));
   // v8.48 experiment (opt-in, counting not verified at lower resolution): localStorage repcam.camRes = low → 960×540 (default 1280×720)
-  const lo = LS.getItem('repcam.camRes') === 'low';
+  const lo = LS.getItem('repcam.camRes') === 'low'; gumN++; camEv('gum', { n: gumN });
   return md.getUserMedia({ audio: false, video: { facingMode: { ideal: f }, width: { ideal: lo ? 960 : 1280 }, height: { ideal: lo ? 540 : 720 } } })
     .catch(e => (e.name === 'OverconstrainedError' || e.name === 'NotFoundError') ? md.getUserMedia({ audio: false, video: true }) : Promise.reject(e));
 }
@@ -1142,7 +1169,7 @@ function runCam(camP, resume) {
     st.textContent = L.t('start.model');
     if (!modelP) modelP = initModel().then(m => landmarker = m);
     return modelP;
-  }).then(() => { pending = false; if (cur !== 'okt') { stream?.getTracks().forEach(t => t.stop()); stream = null; return; } $('start').style.display = 'none'; st.textContent = ''; lastActivity = Date.now(); if (!fb.rec) fbStart(); renderWorkout(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); setTimeout(teachOn() ? () => { if (cur === 'okt' && !$('sheet').classList.contains('on')) openTeachPicker(); } : maybeAskCam, 600); })
+  }).then(() => { pending = false; if (cur !== 'okt') { stream?.getTracks().forEach(t => t.stop()); stream = null; return; } $('start').style.display = 'none'; st.textContent = ''; lastActivity = Date.now(); if (!fb.rec) fbStart(); renderWorkout(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); setTimeout(teachOn() ? () => { if (cur !== 'okt' || $('sheet').classList.contains('on')) return; teachSession(); const ls = TS.sets[TS.sets.length - 1]; if (TS.restored && TS.state === 'pause' && ls && ls.end != null && !ls.confirmed) teachConfirm(ls); else if (!TS.picked || !teachSel()) openTeachPicker(); /* v8.54: only once per session; a camera re-acquire no longer reopens the picker */ } : maybeAskCam, 600); })
   .catch(e => { pending = false; console.warn(e); if (resume && cur === 'okt') { setStartUI(true); return; } $('start').style.display = 'flex'; st.textContent = L.t('start.err', { m: e.message }); showHelp(e); go.disabled = false; go.textContent = L.t('start.retry'); });
 }
 // Both buttons: getUserMedia MUST be the first call, synchronous in the tap (iOS user activation); the motion-sensor
@@ -1273,7 +1300,8 @@ function camWatch() {
   const stalled = !camLive() || trackMuted() || (vidAdv && now - vidFrameAt > CAM_HEAL.stallMs);
   if (stalled) {
     if (!stallSince) { stallSince = now; camEv('stall', { noFrameMs: Math.round(now - vidFrameAt) }); }
-    if (CAM_HEAL.on && now - stallSince > CAM_HEAL.stallMs && now - lastHeal > CAM_HEAL.retryMs) {
+    const waitMs = CAM_KEEP.on && camLive() && trackMuted() ? CAM_KEEP.muteGraceMs : CAM_HEAL.stallMs; // v8.54: muted ≠ dead, a new getUserMedia can prompt on iOS
+    if (CAM_HEAL.on && now - stallSince > waitMs && now - lastHeal > CAM_HEAL.retryMs) {
       if (healTries >= CAM_HEAL.maxTries) { camEv('healGiveUp'); healTries = 0; stallSince = 0; setStartUI(true); } // a tap on «Fortsett» = user gesture for getUserMedia
       else { healTries++; lastHeal = now; camEv('reacquire', { n: healTries }); runCam(gumT(getCam(facing)), true); }
     }
@@ -1294,4 +1322,4 @@ function recWarn(stalled, now) {
   el.textContent = k; el.style.display = k ? 'block' : 'none';
 }
 setInterval(camWatch, 1000);
-window.__repcam = { APP_VERSION, power: POWER_CFG, barOn: () => !!barTr, storeChk: { STORE_CFG, check: storeCheck, state: () => ({ storeLowAt, storeLowMB, storage: fb.storage || null }) }, camHeal: { CAM_HEAL, camWatch, log: () => fb.camLog, state: () => ({ vidAdv, vidFrameAt, stallSince, healTries, recBadSince, skipWhy }) }, plate: { feed: plateFeed, tr: plateTr, on: () => plateOn(), mode: () => window.Plate && Plate.PLATE_MODE.mode, log: () => window.Plate && Plate.PLATE_MODE.log, resetCounters: () => resetCounters() }, fitDiag, video: () => v, maybeAskCam, camAskReady, CAM_ASK_CFG, maybeAskKg, kgDecision, kgFor, KG_SUGGEST_CFG, fitLog, fitPending: () => fitRebind, showToast, hideToast, tempoPendSet: p => { tempoPend = p; }, fbPending, fitStage, FIT_CFG, barTr, fb, fbQueue, fbUpload, store, strava, wake, AWAY_END_MS, counters: () => counters, curEx, saveSet, processFrame, motion, camPaused: () => camPaused, currentReps, stopLoop: () => { cancelAnimationFrame(raf); raf = 0; landmarker = null; }, I18n, lang: () => L.lang };
+window.__repcam = { APP_VERSION, power: POWER_CFG, barOn: () => !!barTr, storeChk: { STORE_CFG, check: storeCheck, state: () => ({ storeLowAt, storeLowMB, storage: fb.storage || null }) }, camHeal: { CAM_HEAL, camWatch, log: () => fb.camLog, state: () => ({ vidAdv, vidFrameAt, stallSince, healTries, recBadSince, skipWhy }) }, plate: { feed: plateFeed, tr: plateTr, on: () => plateOn(), mode: () => window.Plate && Plate.PLATE_MODE.mode, log: () => window.Plate && Plate.PLATE_MODE.log, resetCounters: () => resetCounters() }, fitDiag, video: () => v, maybeAskCam, camAskReady, CAM_ASK_CFG, maybeAskKg, kgDecision, kgFor, KG_SUGGEST_CFG, fitLog, fitPending: () => fitRebind, showToast, hideToast, tempoPendSet: p => { tempoPend = p; }, fbPending, fitStage, FIT_CFG, barTr, fb, fbQueue, fbUpload, store, strava, wake, AWAY_END_MS, counters: () => counters, curEx, saveSet, processFrame, motion, camKeep: { CAM_KEEP, n: () => ({ gum: gumN, motion: motionAskN }) }, camPaused: () => camPaused, currentReps, stopLoop: () => { cancelAnimationFrame(raf); raf = 0; landmarker = null; }, I18n, lang: () => L.lang };

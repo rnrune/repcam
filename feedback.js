@@ -12,7 +12,7 @@
     timeoutMs: 45e3, minBps: 50e3, stuckMs: 10 * 60e3,
     // v8.53: iOS can close or freeze IndexedDB mid-session (InvalidStateError 17.11 and 26.11). Avslutt+Start
     // reuses the same JS context and the same dead connection, so a restart does not help (29.11 after 11:10).
-    idbTimeoutMs: 8e3, recStopTimeoutMs: 4e3 }; // per request: 45 s + size at 50 kB/s; a run older than stuckMs is abandoned
+    idbTimeoutMs: 8e3, recStopTimeoutMs: 4e3, slim: (typeof localStorage === 'undefined' || localStorage.getItem('repcam.fb.slim') !== 'off') /* v8.54 */ }; // per request: 45 s + size at 50 kB/s; a run older than stuckMs is abandoned
   function pickMime(isSupported) { for (const m of MIMES) { try { if (isSupported(m)) return m; } catch {} } return ''; }
   function rid(n, rnd) { const b = new Uint8Array(n); rnd(b); return [...b].map(x => x.toString(16).padStart(2, '0')).join(''); }
   // Ground truth from what the user did with the set. Undo/delete = not a set; edit = corrected values; untouched = confirmed implicitly.
@@ -55,6 +55,12 @@
   // v8.18: requests in flight, so a forced «Send nå» can abort a stalled one and retry at once instead of waiting on it
   const INFLIGHT = new Set();
   function abortInflight() { for (const a of INFLIGHT) { try { a.abort(); } catch {} } INFLIGHT.clear(); }
+  /* v8.54 memory (1.12: iOS reloaded the page 5× in one teach session, 4 right after «Ferdig med settet»). Uploaded records were never
+     removed from IndexedDB: the blob was dropped but the meta with its landmarks (0.3–0.7 MB JSON each) stayed for ever (~150 MB at
+     session start), and every stats()/label()/upload pass read ALL of them into memory with getAll() – several times per cut. Now an
+     uploaded record keeps only a small stub (id, setTs, label, pred) so a later relabel still works, and old records are slimmed one at
+     a time with a cursor. Kill switch: localStorage repcam.fb.slim = off. */
+  function slimRec(c) { if (c.slim) return false; c.blob = null; c.meta = c.meta ? { pred: c.meta.pred || null, app: c.meta.app || null, slim: true } : null; c.slim = true; return true; }
   function createQueue({ kv, send, now = () => Date.now(), maxBackoffMs = 30 * 60e3 }) {
     let running = null, runAt = 0, again = false, forceNext = false, lastErr = null, ctx = null;
     const backoff = t => Math.min(maxBackoffMs, 15e3 * 2 ** Math.min(t, 7));
@@ -72,12 +78,16 @@
         await send('label', r.id, JSON.stringify({ ...(cur.label || {}), setTs: cur.setTs, at: new Date(now()).toISOString() }), 'application/json');
         await patch(r.id, c => { if (JSON.stringify(c.label || null) === l) c.labelDirty = false; c.tries = 0; });
       }
+      if (QUEUE_CFG.slim) await patch(r.id, c => { if (c.clipDone && c.metaDone && !c.labelDirty) slimRec(c); });
     }
     return {
       add(rec) { return mut(() => kv.put({ tries: 0, next: 0, clipDone: false, metaDone: false, labelDirty: true, ...rec })); },
       label(setTs, label) { return mut(async () => { for (const r of await kv.all()) if (r.setTs === setTs) { r.label = typeof label === 'function' ? label((r.meta && r.meta.pred) || {}) : label; r.labelDirty = true; await kv.put(r); return true; } return false; }); },
       labelLatest(label) { return mut(async () => { const a = (await kv.all()).sort((x, y) => (y.created || 0) - (x.created || 0)); if (!a[0]) return false; a[0].label = { ...a[0].label, ...label }; a[0].labelDirty = true; await kv.put(a[0]); return true; }); },
       async stats() { const a = await kv.all(); return { pending: a.filter(r => !r.clipDone || !r.metaDone || r.labelDirty).length, uploaded: a.filter(r => r.clipDone && r.metaDone && !r.labelDirty).length, bytes: a.reduce((s, r) => s + (r.blob ? r.blob.size || 0 : 0), 0) }; },
+      // slim every uploaded record (cursor: one record in memory at a time when the kv supports it)
+      compact() { return mut(async () => { if (!QUEUE_CFG.slim) return 0; if (kv.each) return kv.each(c => (c.clipDone && c.metaDone && !c.labelDirty) ? slimRec(c) : false);
+        let n = 0; for (const r of await kv.all()) if (r.clipDone && r.metaDone && !r.labelDirty && slimRec(r)) { await kv.put(r); n++; } return n; }); },
       clearPending() { return mut(async () => { let n = 0; for (const r of await kv.all()) if (!r.clipDone) { await kv.del(r.id); n++; } return n; }); },
       // One upload loop at a time. A call that arrives while the loop runs (a clip enqueued mid-upload, a label edit,
       // the app coming back to the foreground) is never dropped: it marks the loop dirty, the loop re-reads the store
@@ -157,7 +167,9 @@
         return run(await open(), mode, f);
       }
     }
-    return { all: () => tx('readonly', s => s.getAll()), get: id => tx('readonly', s => s.get(id)), put: r => tx('readwrite', s => s.put(r)), del: id => tx('readwrite', s => s.delete(id)) };
+    // v8.54: update records one by one with a cursor (f(rec) returns true = write back); resolves with the number written
+    function each(f) { return tx('readwrite', s => { const q = s.openCursor(); let n = 0; q.onsuccess = () => { const c = q.result; if (!c) return; try { if (f(c.value)) { c.update(c.value); n++; } } catch (e) {} c.continue(); }; return { get result() { return n; } }; }); }
+    return { each, all: () => tx('readonly', s => s.getAll()), get: id => tx('readonly', s => s.get(id)), put: r => tx('readwrite', s => s.put(r)), del: id => tx('readwrite', s => s.delete(id)) };
   }
   function httpSender({ base, inst, tok, fetch }) {
     return async (kind, id, body, type) => {

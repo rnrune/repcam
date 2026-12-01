@@ -9,6 +9,7 @@ for f in test*.js test-feedback-worker.mjs; do
   if out=$(timeout 120 node "$f" 2>&1); then echo "ok   $f :: $(echo "$out" | tail -1 | cut -c1-80)"; pass=$((pass+1)); else echo "FAIL $f"; echo "$out" | tail -5; fail=$((fail+1)); failed+=("$f"); fi
 done
 if [ "${1:-}" != "--no-e2e" ]; then
+  if out=$(timeout 400 node tests/e2e-v854.js 2>&1); then echo "ok   tests/e2e-v854.js :: $(echo "$out" | grep -c '^PASS') sjekker"; pass=$((pass+1)); else echo "FAIL tests/e2e-v854.js"; echo "$out" | grep -v '^PASS' | tail -8; fail=$((fail+1)); failed+=(tests/e2e-v854.js); fi
   if out=$(timeout 400 node tests/e2e-teach.js 2>&1); then echo "ok   tests/e2e-teach.js :: $(echo "$out" | grep -c '^PASS') sjekker"; pass=$((pass+1)); else echo "FAIL tests/e2e-teach.js"; echo "$out" | grep -v '^PASS' | tail -8; fail=$((fail+1)); failed+=(tests/e2e-teach.js); fi
 fi
 node tools/verify.js gate | tail -1

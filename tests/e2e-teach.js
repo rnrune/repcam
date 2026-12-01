@@ -9,6 +9,7 @@ const fs = require('fs'), path = require('path'), http = require('http');
 const ROOT = path.join(__dirname, '..'), SH = process.env.SHOTS || '/workspace/repcam-shots/teach/'; fs.mkdirSync(SH, { recursive: true });
 const { repFrames } = require('./synth-pose.js');
 const fails = []; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails.push(m); };
+const __APPV = (require('fs').readFileSync(require('path').join(__dirname, '..', 'app.js'), 'utf8').match(/APP_VERSION = '([\d.]+)'/) || [])[1];
 const FB = 'https://fb-mock.invalid';
 function serve() { const types = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.mp4': 'video/mp4' };
   const s = http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html'));
@@ -113,7 +114,7 @@ async function run(b, URL0, teach) {
     const gaps = metas.slice(1).map((m, i) => m.teach.t0Ms - metas[i].teach.t1Ms);
     ok(gaps.every(g => g <= 60), 'B: ingen hull mellom bitene (største mellomrom ' + Math.max(...gaps) + ' ms; negativt = overlapp)');
     ok(clips.length === metas.length && clips.every(c => c.body.length > 1000), 'B: video for hver bit (' + clips.map(c => Math.round(c.body.length / 1000)).join(', ') + ' kB)');
-    ok(metas.every(m => m.app === '8.53' && m.landmarks && JSON.stringify(m.landmarks).length < 1.8e6 && m.video.bps === 1e6), 'B: strekdata i hver bit, under 1,8 MB, 1 Mbit/s fra config');
+    ok(metas.every(m => m.app === __APPV && m.landmarks && JSON.stringify(m.landmarks).length < 1.8e6 && m.video.bps === 1e6), 'B: strekdata i hver bit, under 1,8 MB, 1 Mbit/s fra config');
     const L = [...labels.values()].filter(l => /^teach(Chunk|Set|Pause)$/.test(l.kind)), allSets = L.flatMap(l => l.sets);
     const set1 = allSets.find(x => x.set === 1 && x.confirmed), set2 = allSets.find(x => x.set === 2 && x.confirmed), set3 = allSets.find(x => x.set === 3 && x.confirmed);
     ok(set1 && set1.reps === 8 && set1.exercise === 'knebøy' && set1.angle === 'front' && set1.kg === 80 && set1.plannedReps === 8, 'B: sett 1 fasit 8 (planlagt 8), knebøy · forfra · 80 kg');
