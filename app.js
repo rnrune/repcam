@@ -17,7 +17,7 @@ const IDLE_END_MS = +(LS.getItem('repcam.idleEndMs') || 10 * 60e3); // on screen
 // for AWAY_END_MS (default 30 min), measured from the last rep, and the app was away (background or closed).
 const AWAY_END_MS = +(LS.getItem('repcam.awayEndMs') || 30 * 60e3);
 const wake = Wake.createWake();
-const APP_VERSION = '8.54';
+const APP_VERSION = '8.55';
 let lastVW = 0, lastVH = 0; // v8.34: last non-zero camera size (aspect + clip meta)
 /* v8.31 dips kill switch: localStorage repcam.dipsFix = off (both off) | shadow (dismount check logs only) */
 { const m = localStorage.getItem('repcam.dipsFix'); if (m === 'off') { Reps.EX.dips.ampIdle = null; Reps.EX.dips.tailTop = null; } else if (m === 'shadow') Reps.EX.dips.tailTop.mode = 'shadow'; }
@@ -202,9 +202,35 @@ function wireSteppers(root, onChange) {
     inp.onchange = onChange;
   });
 }
-function exGrid(sel, withAuto) {
-  return `<div class="exgrid">${withAuto ? `<button class="wide ${sel == null ? 'on' : ''}" data-ex=""><b>${L.t('w.autoPick')}</b><div class="muted small" style="margin:0">${L.t('w.autoPickSub')}</div></button>` : ''}${Store.EX.map(e => `<button data-ex="${e.id}" class="${sel === e.id ? 'on' : ''}">${e.icon} ${esc(exName(e.id))}</button>`).join('')}</div>`;
+/* v8.55 Øvelsesvelger (Rune 5.12): grupper Overkropp/Bein/Core (alfabetisk i hver), søkefelt (valgfritt, tastaturet åpnes ikke av seg selv)
+   og en rad «Sist brukt» (ett trykk). Gruppene er lukket til du trykker eller søker, så kg/reps under er synlige uten å bla. */
+const exNames = id => [exName(id), Store.exInfo(id).name, (typeof I18n !== 'undefined' && I18n.DICT.en['n.' + id]) || ''];
+function exGrid(sel, withAuto, recentIds) {
+  const btn = e => `<button data-ex="${e.id}" class="${sel === e.id ? 'on' : ''}">${e.icon} ${esc(exName(e.id))}</button>`;
+  const rec = (recentIds || []).map(id => Store.EX.find(e => e.id === id)).filter(Boolean);
+  const cur = sel && Store.EX.find(e => e.id === sel);
+  return `<div class="expick"><input class="inp exq" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="🔍 ${esc(L.t('ex.search'))}" aria-label="${esc(L.t('ex.search'))}">
+    ${withAuto ? `<div class="exgrid"><button class="wide ${sel == null ? 'on' : ''}" data-ex=""><b>${L.t('w.autoPick')}</b><div class="muted small" style="margin:0">${L.t('w.autoPickSub')}</div></button></div>` : ''}
+    ${rec.length ? `<div class="exrecent"><div class="exh">${L.t('ex.recent')}</div><div class="exgrid">${rec.map(btn).join('')}</div></div>` : ''}
+    ${withAuto ? '' : `<div class="exsel muted small">${cur ? '✓ ' + cur.icon + ' ' + esc(exName(cur.id)) : ''}</div>`}
+    <div class="exlist">${Store.grouped(exName, L.locale).map(g => `<details class="exgroup"><summary>${L.t('cat.' + g.cat)} <span class="muted">${g.items.length}</span></summary><div class="exgrid">${g.items.map(btn).join('')}</div></details>`).join('')}</div>
+    <div class="exnone muted small" hidden>${L.t('ex.none')}</div></div>`;
 }
+// wires search + taps; onPick(id) gets '' for «Automatisk». Typing filters live (parts of the name, case and æøå-insensitive).
+function wireEx(sh, onPick) {
+  const root = sh.querySelector('.expick'), q = root.querySelector('.exq'), all = [...root.querySelectorAll('.exgrid button')], list = [...root.querySelectorAll('.exlist .exgrid button')];
+  const filter = () => { const v = q.value.trim(); let n = 0;
+    list.forEach(b => { const m = Store.matches(exNames(b.dataset.ex), v); b.hidden = !m; if (m) n++; });
+    root.querySelectorAll('.exgroup').forEach(g => { const any = [...g.querySelectorAll('button')].some(b => !b.hidden); g.hidden = !any; g.open = !!v && any; });
+    const r = root.querySelector('.exrecent'); if (r) r.hidden = !!v; root.querySelector('.exnone').hidden = !(v && !n); };
+  q.oninput = filter;
+  q.onkeydown = e => { if (e.key !== 'Enter') return; e.preventDefault(); const vis = list.filter(b => !b.hidden); if (q.value.trim() && vis.length === 1) vis[0].click(); else q.blur(); };
+  all.forEach(b => b.onclick = () => { const id = b.dataset.ex; q.value = ''; filter(); q.blur();
+    all.forEach(x => x.classList.toggle('on', x.dataset.ex === id));
+    const se = root.querySelector('.exsel'); if (se) se.textContent = id ? '✓ ' + icon(id) + ' ' + exName(id) : '';
+    onPick(id); });
+}
+const recentEx = first => Store.recent(store.sets(), 5, first);
 // v8.33 camera position per session (Rune): direction/angle/side once per workout, angle per exercise derived (camera.js)
 const camPos = () => (store.active() || {}).camera || null;
 const camName = a => L.t('cam.a.' + (a || 'none'));
@@ -234,7 +260,7 @@ function openEdit(ts, after) {
     <div class="muted small">${L.t('cam.angle')}${s.camera && !s.camera.overridden ? ' (' + L.t('cam.auto') + ')' : ''}</div><div class="camgrid" id="eCam">${[...Camera.CAM_CFG.angles, ''].map(a => `<button data-a="${a}" class="${(s.camera ? s.camera.angle || '' : '') === a ? 'on' : ''}">${camName(a)}</button>`).join('')}</div>
     <div class="sheetfoot"><button class="grad" id="eSave">${L.t('edit.save')}</button><div class="btns"><button class="ghost" id="eDel">${L.t('edit.delete')}</button><button class="ghost" id="eNo">${L.t('edit.cancel')}</button></div></div>`);
   const sh = $('sheet'); wireSteppers(sh);
-  sh.querySelectorAll('.exgrid button').forEach(b => b.onclick = () => { ex = b.dataset.ex; sh.querySelectorAll('.exgrid button').forEach(x => x.classList.toggle('on', x === b)); });
+  wireEx(sh, id => { ex = id; });
   let cam = s.camera || null; sh.querySelectorAll('#eCam button').forEach(b => b.onclick = () => { cam = Camera.override(s.camera, b.dataset.a || null); sh.querySelectorAll('#eCam button').forEach(x => x.classList.toggle('on', x === b)); });
   const sid = s.sessionId || store.sessionOf(ts);
   $('eSave').onclick = () => { if (cam && !cam.overridden && cam.sessionPos && ex !== s.exercise) cam = Camera.forSet(cam.sessionPos, ex); /* exercise changed: re-derive unless set by hand */ fbLabel(ts, 'edit', { reps: parseNum($('eReps').value), kg: parseNum($('eKg').value), exercise: ex, ...(cam ? { camera: cam } : {}) }); store.updateSet(ts, { reps: parseNum($('eReps').value), kg: parseNum($('eKg').value), exercise: ex, camera: cam }); setKgFor(ex, parseNum($('eKg').value)); stravaResync(sid); closeSheet(); after?.(); };
@@ -252,7 +278,7 @@ function openAdd(sid, after) {
     <div class="muted small">${L.t('edit.ex')}</div>${exGrid(ex, false)}
     <div class="sheetfoot"><button class="grad" id="eSave">${L.t('edit.save')}</button><div class="btns"><button class="ghost" id="eNo">${L.t('edit.cancel')}</button></div></div>`);
   const sh = $('sheet'); wireSteppers(sh);
-  sh.querySelectorAll('.exgrid button').forEach(b => b.onclick = () => { ex = b.dataset.ex; sh.querySelectorAll('.exgrid button').forEach(x => x.classList.toggle('on', x === b)); });
+  wireEx(sh, id => { ex = id; });
   $('eSave').onclick = () => { const reps = parseNum($('eReps').value); if (reps > 0) { store.addSetTo(sid, { exercise: ex, reps, kg: parseNum($('eKg').value) }); stravaResync(sid); } closeSheet(); after?.(); };
   $('eNo').onclick = closeSheet;
 }
@@ -512,8 +538,8 @@ function renderHome() {
   $('weekChart').innerHTML = weekChart(w);
 }
 function renderEx() {
-  $('exList').innerHTML = Store.EX.map(e => `<div class="card"><div class="ex"><div class="ex-ic">${e.icon}</div><div class="ex-main"><b>${esc(exName(e.id))}</b></div><span class="badge">${L.t('ex.active')}</span></div>
-    <div class="tip">📷 <b>${L.t('ex.tip')}:</b> ${L.t('tip.' + e.id)}</div></div>`).join('');
+  $('exList').innerHTML = Store.grouped(exName, L.locale).map(g => `<div class="sec"><h2>${L.t('cat.' + g.cat)}</h2></div>` + g.items.map(e => `<div class="card"><div class="ex"><div class="ex-ic">${e.icon}</div><div class="ex-main"><b>${esc(exName(e.id))}</b></div><span class="badge">${L.t(e.counted ? 'ex.active' : 'ex.logOnly')}</span></div>
+    <div class="tip">📷 <b>${L.t('ex.tip')}:</b> ${e.counted ? L.t('tip.' + e.id) : L.t('ex.logOnlyTip')}</div></div>`).join('')).join('');
 }
 function renderHist() {
   const ss = store.sessions();
@@ -674,7 +700,7 @@ function resetCounters(savedEx) { // v8.47: after a saved set (savedEx) the othe
   const keep = savedEx && Reps.SAVE_KEEP_CFG && Reps.SAVE_KEEP_CFG.mode === 'on' && counters;
   if (!keep) counters = {}; for (const id of Reps.IDS) { if (keep && id !== savedEx && counters[id] && counters[id].forget) counters[id].forget(true); else counters[id] = mkCounter(id); }
   lockEx = null; shownReps = -1; lastRepWall = 0; }
-function currentReps() { const e = curEx(); return e ? counters[e].reps : 0; }
+function currentReps() { const e = curEx(); return e && counters[e] ? counters[e].reps : 0; }
 function renderWorkout() {
   $('fbMiss').style.display = fb.rec && !teachOn() ? '' : 'none';
   { const on = teachOn(), t = on && teachSel(); document.body.classList.toggle('teach', on); document.body.classList.toggle('teachSet', on && TS.state === 'set'); $('teachBar').style.display = on ? '' : 'none'; /* v8.53 */
@@ -701,12 +727,28 @@ $('kg').onclick = () => {
 };
 $('exChip').onclick = () => {
   if (teachOn()) return openTeachPicker(); // v8.53
-  openSheet(`<h3>${L.t('w.pick')}</h3>${exGrid(manualEx, true)}`);
-  $('sheet').querySelectorAll('.exgrid button').forEach(b => b.onclick = () => {
-    finishPending(); manualEx = b.dataset.ex || null; lockEx = null; store.touchActive({ manualEx });
+  openSheet(`<h3>${L.t('w.pick')}</h3>${exGrid(manualEx, true, recentEx(manualEx))}`);
+  wireEx($('sheet'), id => {
+    if (id && !Reps.IDS.includes(id)) { closeSheet(); return openManualSet(id); } // v8.55: no counting model -> log the set by hand, never a wrong exercise
+    finishPending(); manualEx = id || null; lockEx = null; store.touchActive({ manualEx });
     closeSheet(); renderWorkout();
   });
 };
+// v8.55: exercises without a camera model (Store.EX counted:false) can be picked in normal mode, but are not counted: one small sheet
+// asks for reps (prefilled from the last time) and kg, and saves a normal set in the running session (history + Strava). Nothing else changes.
+function openManualSet(id) {
+  const prev = store.sets().filter(x => x.exercise === id).pop();
+  openSheet(`<h3>${icon(id)} ${esc(exName(id))}</h3><div class="muted small">${L.t('man.sub')}</div>
+    <div class="muted small">${L.t('man.reps')}</div>${stepper('mReps', +(prev && prev.reps) || 10, 1, x => String(x))}
+    <div class="muted small">${L.t('w.weight')} (kg · 0 = ${L.t('bw')})</div>${stepper('mKg', kgFor(id), 2.5, x => L.nf(x, 2))}
+    <div class="sheetfoot"><button class="grad" id="mSave">${L.t('edit.save')}</button><div class="btns"><button class="ghost" id="mNo">${L.t('edit.cancel')}</button></div></div>`);
+  wireSteppers($('sheet'));
+  $('mNo').onclick = closeSheet;
+  $('mSave').onclick = () => { const reps = Math.round(parseNum($('mReps').value)), kg = Math.max(0, parseNum($('mKg').value)); if (!(reps > 0)) return;
+    closeSheet(); setKgFor(id, kg); const cam = Camera.forSet(camPos(), id);
+    const rec = store.addSet({ exercise: id, reps, kg, ...(cam ? { camera: cam } : {}) });
+    showToast(L.t('man.saved', { ex: exName(id), r: reps, kg: L.kgf(kg) }), rec.timestamp); renderWorkout(); };
+}
 // Close the pending set without a tap: keep it if it is a real set (2+ reps), drop a lone stray rep.
 // v8.9: a stray rep only resets ITS exercise's counter — resetting all of them used to wipe a set that another counter was
 // already counting (e.g. pull-ups in progress while the picker still showed the previous exercise).
@@ -814,7 +856,7 @@ function openTeachPicker() {
   let cur = { ...prevOf(ex) };
   const kq = Feedback.TEACH_CFG.kgQuick, rq = Feedback.TEACH_CFG.repsQuick;
   openSheet(`<h3>🎓 ${L.t('teach.pickTitle')}</h3><div class="muted small">${L.t('teach.pickSub')}</div>
-    <div class="muted small">${L.t('edit.ex')}</div>${exGrid(ex, false)}
+    <div class="muted small">${L.t('edit.ex')}</div>${exGrid(ex, false, recentEx(ex))}
     <div class="muted small">${L.t('cam.angle')}</div><div class="camgrid" id="tAng">${Feedback.TEACH_CFG.angles.map(a => `<button data-a="${a}">${camName(a)}</button>`).join('')}</div>
     <div class="muted small">${L.t('w.weight')} (kg · 0 = ${L.t('bw')})</div>${stepper('tKg', cur.kg || 0, 2.5, x => L.nf(x, 2))}
     <div class="camgrid kgq" id="tKgQ">${kq.map(k => `<button data-k="${k}">${k ? k : L.t('bw')}</button>`).join('')}</div>
@@ -826,7 +868,7 @@ function openTeachPicker() {
     const okk = !!(ex && cur.angle); $('teachGo').disabled = !okk; $('teachMiss').textContent = okk ? '' : L.t('teach.need'); };
   const fill = () => { $('tKg').value = L.nf(cur.kg || 0, 2); $('tReps').value = String(cur.reps || 0); paint(); };
   wireSteppers(sh); paint();
-  sh.querySelectorAll('.exgrid button').forEach(b => b.onclick = () => { if (b.dataset.ex === ex) return; ex = b.dataset.ex; sh.querySelectorAll('.exgrid button').forEach(x => x.classList.toggle('on', x === b)); cur = { ...prevOf(ex) }; fill(); });
+  wireEx(sh, id => { if (id === ex) return; ex = id; cur = { ...prevOf(ex) }; fill(); }); // v8.55: kg/reps/angle of the exercise chosen last time are filled in
   sh.querySelectorAll('#tAng button').forEach(b => b.onclick = () => { cur.angle = b.dataset.a; paint(); });
   sh.querySelectorAll('#tKgQ button').forEach(b => b.onclick = () => { $('tKg').value = L.nf(+b.dataset.k, 2); });
   sh.querySelectorAll('#tRepQ button').forEach(b => b.onclick = () => { $('tReps').value = b.dataset.r; });
@@ -1013,7 +1055,7 @@ function maybeAskKg(ex) {
 }
 function enterWorkout() {
   const resumed = !!store.active();
-  const a = store.startSession(); resetCounters(); recognizer.reset(); picker.reset(); camGate.reset(); restGate.rest(-1e12); camPaused = false; motion.resume(); autoEx = null; manualEx = a.manualEx || null; lastActivity = Date.now(); renderWorkout();
+  const a = store.startSession(); resetCounters(); recognizer.reset(); picker.reset(); camGate.reset(); restGate.rest(-1e12); camPaused = false; motion.resume(); autoEx = null; manualEx = Reps.IDS.includes(a.manualEx) ? a.manualEx : null; lastActivity = Date.now(); renderWorkout();
   if (teachOn()) { teachSession(); renderWorkout(); } // v8.54: restored teach state (set in progress) shows at once
   wake.on(); storeCheck('start'); try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (er) {} // v8.49
   if (!stream && !pending) { setStartUI(resumed); if (resumed) runCam(getCam(facing), true); }

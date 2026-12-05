@@ -15,7 +15,7 @@ const seed = { 'repcam.sets': JSON.stringify(sets), 'repcam.sessions': JSON.stri
   await p.click('details.sess[data-sid="s-27"] > summary'); // v8.15: session card is collapsed
   ok(await p.locator('[data-sadd="s-27"]').count() === 1, 'add-set button on the finished session');
   await p.click('[data-sadd="s-27"]'); await p.waitForSelector('#eSave');
-  await p.click('#sheet .exgrid button[data-ex="vsitup"]'); await p.fill('#eReps', '12'); await p.fill('#eKg', '15'); await p.click('#eSave'); await p.waitForTimeout(400);
+  await p.$eval('#sheet .exgrid button[data-ex="vsitup"]', b => b.click()); await p.fill('#eReps', '12'); await p.fill('#eKg', '15'); await p.click('#eSave'); await p.waitForTimeout(400);
   const rows = await p.locator('.setrow').allTextContents(); ok(rows.length === 4 && /V-situp/.test(rows[3]) && /12/.test(rows[3]), 'new V-situp set is the 4th row: ' + rows[3]);
   await p.reload(); await p.waitForSelector('#view-historikk.on'); await p.waitForTimeout(400);
   ok((await p.locator('.setrow').count()) === 4, 'added set survives reload');

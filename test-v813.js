@@ -41,7 +41,7 @@ function mock(acts, up = {}) {
     const ses = st.sessions().find(x => x.id === done.id); ok(ses.sets.length === 3 && ses.sets[2].exercise === 'vsitup', 'session shows 3 sets');
     ok(st.addSetTo('nope', { reps: 1 }) === null, 'unknown session');
     ok(st.updateSet(rec.timestamp, { reps: 12 }).reps === 12 && st.deleteSet(rec.timestamp), 'added set editable + deletable');
-    ok(Store.EX.some(e => e.id === 'vsitup' && e.name === 'V-situp'), 'V-situp in the exercise list'); }
+    ok(Store.EX.some(e => e.id === 'vsitup' && e.name === 'V-situps'), 'V-situp in the exercise list'); }
   // ---- Strava: editing a session whose activity already exists rewrites the description block (deleted sets gone)
   { let list = [act(51, '2026-10-24T15:59:00Z', 53)]; const ls = mem(), M = mock(() => list); let t = Date.parse('2026-10-24T19:51:00Z');
     let live = [{ exercise: 'knebøy', reps: 8, kg: 80, timestamp: 'a' }, { exercise: 'situps', reps: 20, kg: 0, timestamp: 'b' }];

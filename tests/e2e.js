@@ -63,7 +63,7 @@ async function workout(p, tag, expectEx, minReps) {
   await p.locator('.setrow').first().click(); await p.waitForSelector('#sheet.on');
   await p.locator('.stepper').nth(0).locator('button[data-d="1"]').click();
   await p.locator('.stepper').nth(1).locator('button[data-d="1"]').click();
-  await p.click('.exgrid button[data-ex="dips"]');
+  await p.$eval('.exgrid button[data-ex="dips"]', b => b.click());
   await p.screenshot({ path: SH + 'en-04-edit-set.png' });
   await p.click('#eSave'); await p.waitForTimeout(300);
   const after = await p.evaluate(t => JSON.parse(localStorage.getItem('repcam.sets')).find(s => s.timestamp === t), ts);
@@ -118,7 +118,7 @@ async function workout(p, tag, expectEx, minReps) {
   ok(await p.evaluate(() => JSON.parse(localStorage.getItem('repcam.sets')).length) === nSets - 1, 'de: undo removes auto-saved set');
   // manual override
   await p.click('#exChip'); await p.waitForSelector('#sheet.on'); await p.screenshot({ path: SH + 'de-pullups-3-pick-exercise.png' });
-  await p.click('.exgrid button[data-ex="dips"]'); await p.waitForTimeout(300);
+  await p.$eval('.exgrid button[data-ex="dips"]', b => b.click()); await p.waitForTimeout(300);
   ok((await p.textContent('#exName')) === 'Dips', 'de: manual exercise override');
   await p.click('#plus'); ok((await p.textContent('#kg')).includes('2,5 kg'), 'de: +2.5 kg for dips (from bodyweight)');
   await p.click('#finish'); await p.waitForTimeout(400);

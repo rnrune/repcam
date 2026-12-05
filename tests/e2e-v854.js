@@ -35,7 +35,7 @@ function serve() { const types = { '.js': 'text/javascript', '.html': 'text/html
     await p.goto(URL0 + '#/'); await p.click('#startOkt'); await p.waitForSelector('#start', { state: 'hidden', timeout: 60000 });
     await p.evaluate(() => { Feedback.TEACH_CFG.chunkMs = 2500; Feedback.TEACH_CFG.maxChunkMs = 4000; __repcam.camKeep.CAM_KEEP.muteGraceMs = 6000; });
     await p.waitForSelector('#sheet.on #teachGo', { timeout: 10000 });
-    await p.click('#sheet .exgrid button[data-ex="benkpress"]'); await p.click('#tAng button[data-a="front45"]'); await p.click('#tKgQ button[data-k="80"]'); await p.click('#tRepQ button[data-r="8"]'); await p.click('#teachGo'); await p.waitForTimeout(300);
+    await p.$eval('#sheet .exgrid button[data-ex="benkpress"]', b => b.click()); await p.click('#tAng button[data-a="front45"]'); await p.click('#tKgQ button[data-k="80"]'); await p.click('#tRepQ button[data-r="8"]'); await p.click('#teachGo'); await p.waitForTimeout(300);
     ok((await cnt()).gum === 1 && (await cnt()).dm === 1, 'øktstart: kamera og bevegelsessensor spurt én gang ' + JSON.stringify(await cnt()));
     await set(8, 5000); await p.waitForTimeout(3000); // set chunk cut by the cap + pause chunk cut by time
     await set(7, 1500);

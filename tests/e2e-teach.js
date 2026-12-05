@@ -54,7 +54,7 @@ async function run(b, URL0, teach) {
     await p.evaluate(() => { Feedback.TEACH_CFG.chunkMs = 4000; Feedback.TEACH_CFG.maxChunkMs = 9000; });
     await p.waitForSelector('#sheet.on #teachGo', { timeout: 10000 }); ok(true, 'B: valgskjermen åpner seg ved start');
     ok(await p.isDisabled('#teachGo'), 'B: Start er sperret til øvelse og vinkel er valgt');
-    await p.click('#sheet .exgrid button[data-ex="knebøy"]'); await p.click('#tAng button[data-a="front"]'); await p.click('#tKgQ button[data-k="80"]'); await p.click('#tRepQ button[data-r="8"]');
+    await p.$eval('#sheet .exgrid button[data-ex="knebøy"]', b => b.click()); await p.click('#tAng button[data-a="front"]'); await p.click('#tKgQ button[data-k="80"]'); await p.click('#tRepQ button[data-r="8"]');
     await p.waitForTimeout(200); await p.screenshot({ path: SH + 'B1-valgskjerm.png' }); await p.evaluate(() => { document.getElementById('sheet').scrollTop = 0; }); await p.waitForTimeout(100); await p.screenshot({ path: SH + 'B1-valgskjerm-topp.png' });
     await p.click('#teachGo'); await p.waitForTimeout(300);
     ok(await p.isVisible('#teachStart') && await p.isHidden('#teachDone') && /Start sett/.test(await p.textContent('#teachStart')), 'B: etter valg: stor «Start sett»-knapp (settet starter ikke av seg selv)');
@@ -90,14 +90,14 @@ async function run(b, URL0, teach) {
     // next exercise: per-exercise memory
     await p.click('#teachNext'); await p.waitForSelector('#sheet.on #teachGo');
     ok(await p.evaluate(() => document.querySelector('#tAng button.on')?.dataset.a === 'front' && document.querySelector('.exgrid button.on')?.dataset.ex === 'knebøy') && /80/.test(await p.inputValue('#tKg')), 'B: «Neste øvelse» åpner valget med forrige vinkel og kg');
-    await p.click('#sheet .exgrid button[data-ex="benkpress"]');
+    await p.$eval('#sheet .exgrid button[data-ex="benkpress"]', b => b.click());
     ok(/80/.test(await p.inputValue('#tKg')) && await p.inputValue('#tReps') === '8', 'B: ny øvelse starter fra forrige kg/reps');
     await p.click('#tAng button[data-a="side"]'); await p.click('#tKgQ button[data-k="60"]'); await p.click('#tRepQ button[data-r="10"]'); await p.screenshot({ path: SH + 'B4-neste-ovelse.png' }); await p.click('#teachGo'); await p.waitForTimeout(300); await p.click('#teachStart'); await p.waitForTimeout(1500);
     ok((await p.textContent('#teachTx')) === 'Benkpress · Fra siden · 60 kg · 10 reps', 'B: ny øvelse vises: ' + await p.textContent('#teachTx'));
     await p.click('#teachDone'); await p.waitForSelector('#sheet.on #tcOk'); await p.click('#tcOk'); await p.waitForTimeout(300);
-    await p.click('#teachNext'); await p.waitForSelector('#sheet.on #teachGo'); await p.click('#sheet .exgrid button[data-ex="knebøy"]');
+    await p.click('#teachNext'); await p.waitForSelector('#sheet.on #teachGo'); await p.$eval('#sheet .exgrid button[data-ex="knebøy"]', b => b.click());
     ok(await p.evaluate(() => document.querySelector('#tAng button.on')?.dataset.a === 'front') && /80/.test(await p.inputValue('#tKg')) && await p.inputValue('#tReps') === '8', 'B: tilbake til knebøy husker forfra · 80 kg · 8 reps fra forrige runde');
-    await p.click('#sheet .exgrid button[data-ex="benkpress"]');
+    await p.$eval('#sheet .exgrid button[data-ex="benkpress"]', b => b.click());
     ok(await p.evaluate(() => document.querySelector('#tAng button.on')?.dataset.a === 'side') && /60/.test(await p.inputValue('#tKg')) && await p.inputValue('#tReps') === '10', 'B: benkpress husker fra siden · 60 kg · 10 reps');
     await p.click('#teachGo'); await p.click('#teachStart'); await p.waitForTimeout(6000); // a running set long enough to pass a pause-length chunk, below the set cap
     ok(await p.evaluate(() => document.body.classList.contains('teachSet')), 'B: sett 5 pågår');

@@ -2,26 +2,84 @@
 (function (root) {
   const SETS = 'repcam.sets', SESS = 'repcam.sessions', ACTIVE = 'repcam.active';
   const GAP = 2 * 3600e3; // legacy sets more than 2h apart => new session
-  // Active exercises (camera-counted) first; legacy ids kept so old data still renders.
+  /* v8.55 Øvelseslista. Regler for visningsnavn (nb): norsk bokmål, bare første bokstav stor (unntatt EZ og V), engelske
+     lånord med bindestrek og flertall (Pull-ups, Chin-ups, Push-ups, Sit-ups, V-situps, Step-ups), sammensatte norske ord skrives i ett
+     (Benkpress, Frontknebøy, Tåhev), utstyr som ledd først når det skiller øvelser (EZ-curl, Hammercurl, Goblet-knebøy, Kettlebell swing).
+     ID-ene er faste (historikk, kg per øvelse, fasit) – bare navn og kategori kan endres. cat: overkropp | bein | core.
+     counted: true = kameraet har egen tellemodell (Reps.IDS); false = kan velges og logges (læremodus/historikk/manuelt sett), telles ikke automatisk. */
+  const CATS = ['overkropp', 'bein', 'core'];
   const EX = [
-    { id: 'knebøy', name: 'Knebøy', icon: '🏋️', active: true },
-    { id: 'bulgarsk', name: 'Bulgarsk utfall', icon: '🦵', active: true },
-    { id: 'pullups', name: 'Pull-ups', icon: '🧗', active: true },
-    { id: 'dips', name: 'Dips', icon: '🤸', active: true },
-    { id: 'benkpress', name: 'Benkpress', icon: '🏋️‍♂️', active: true },
-    { id: 'skråbenk', name: 'Skråbenk', icon: '💪', active: true },
-    { id: 'halvmark', name: 'Rumensk markløft', icon: '🔥', active: true },
-    { id: 'roing', name: 'Stående roing', icon: '🚣', active: true },
-    { id: 'armhevinger', name: 'Armhevinger', icon: '💥', active: true },
-    { id: 'situps', name: 'Sit-ups', icon: '🙇', active: true },
-    { id: 'vsitup', name: 'V-situp', icon: '🔺', active: true },
-    { id: 'curl', name: 'EZ-curl', icon: '💪', active: true }
+    // counted (camera models) – ids unchanged since v8.x
+    { id: 'knebøy', name: 'Knebøy', icon: '🏋️', cat: 'bein', counted: true, active: true },
+    { id: 'bulgarsk', name: 'Bulgarsk utfall', icon: '🦵', cat: 'bein', counted: true, active: true },
+    { id: 'pullups', name: 'Pull-ups', icon: '🧗', cat: 'overkropp', counted: true, active: true },
+    { id: 'dips', name: 'Dips', icon: '🤸', cat: 'overkropp', counted: true, active: true },
+    { id: 'benkpress', name: 'Benkpress', icon: '🏋️‍♂️', cat: 'overkropp', counted: true, active: true },
+    { id: 'skråbenk', name: 'Skråbenk', icon: '💪', cat: 'overkropp', counted: true, active: true },
+    { id: 'halvmark', name: 'Rumensk markløft', icon: '🔥', cat: 'bein', counted: true, active: true },
+    { id: 'roing', name: 'Stående roing', icon: '🚣', cat: 'overkropp', counted: true, active: true },
+    { id: 'armhevinger', name: 'Push-ups', icon: '💥', cat: 'overkropp', counted: true, active: true },
+    { id: 'situps', name: 'Sit-ups', icon: '🙇', cat: 'core', counted: true, active: true },
+    { id: 'vsitup', name: 'V-situps', icon: '🔺', cat: 'core', counted: true, active: true },
+    { id: 'curl', name: 'EZ-curl', icon: '💪', cat: 'overkropp', counted: true, active: true },
+    // previously hidden legacy ids, now selectable (same ids, so old history keeps rendering)
+    { id: 'markløft', name: 'Markløft', icon: '🔥', cat: 'bein', counted: false },
+    { id: 'skulderpress', name: 'Skulderpress', icon: '🙌', cat: 'overkropp', counted: false },
+    { id: 'utfall', name: 'Utfall', icon: '🦵', cat: 'bein', counted: false },
+    // new v8.55 – overkropp
+    { id: 'bicepscurl', name: 'Bicepscurl', icon: '💪', cat: 'overkropp', counted: false },
+    { id: 'chinups', name: 'Chin-ups', icon: '🧗', cat: 'overkropp', counted: false },
+    { id: 'enarmsroing', name: 'Enarmsroing', icon: '🚣', cat: 'overkropp', counted: false },
+    { id: 'facepulls', name: 'Face pulls', icon: '🎯', cat: 'overkropp', counted: false },
+    { id: 'flyes', name: 'Flyes', icon: '🦅', cat: 'overkropp', counted: false },
+    { id: 'franskpress', name: 'Franskpress', icon: '💪', cat: 'overkropp', counted: false },
+    { id: 'hammercurl', name: 'Hammercurl', icon: '🔨', cat: 'overkropp', counted: false },
+    { id: 'militærpress', name: 'Militærpress', icon: '🙌', cat: 'overkropp', counted: false },
+    { id: 'nedtrekk', name: 'Nedtrekk', icon: '⬇️', cat: 'overkropp', counted: false },
+    { id: 'sidehev', name: 'Sidehev', icon: '🤷', cat: 'overkropp', counted: false },
+    { id: 'sittenderoing', name: 'Sittende roing', icon: '🚣', cat: 'overkropp', counted: false },
+    { id: 'skuldertrekk', name: 'Skuldertrekk', icon: '🤷', cat: 'overkropp', counted: false },
+    { id: 'triceps', name: 'Triceps pushdown', icon: '⬇️', cat: 'overkropp', counted: false },
+    // new v8.55 – bein
+    { id: 'beinpress', name: 'Beinpress', icon: '🦿', cat: 'bein', counted: false },
+    { id: 'frontknebøy', name: 'Frontknebøy', icon: '🏋️', cat: 'bein', counted: false },
+    { id: 'gobletknebøy', name: 'Goblet-knebøy', icon: '🏋️', cat: 'bein', counted: false },
+    { id: 'hipthrust', name: 'Hip thrust', icon: '🍑', cat: 'bein', counted: false },
+    { id: 'kettlebellswing', name: 'Kettlebell swing', icon: '🔔', cat: 'bein', counted: false },
+    { id: 'knestrekk', name: 'Knestrekk', icon: '🦵', cat: 'bein', counted: false },
+    { id: 'lårcurl', name: 'Lårcurl', icon: '🦵', cat: 'bein', counted: false },
+    { id: 'stepups', name: 'Step-ups', icon: '🪜', cat: 'bein', counted: false },
+    { id: 'sumomarkløft', name: 'Sumo-markløft', icon: '🔥', cat: 'bein', counted: false },
+    { id: 'tåhev', name: 'Tåhev', icon: '🦶', cat: 'bein', counted: false },
+    // new v8.55 – core
+    { id: 'abwheel', name: 'Ab wheel', icon: '🛞', cat: 'core', counted: false },
+    { id: 'backextensions', name: 'Back extensions', icon: '🔙', cat: 'core', counted: false },
+    { id: 'crunches', name: 'Crunches', icon: '🙇', cat: 'core', counted: false },
+    { id: 'hengendebeinhev', name: 'Hengende beinhev', icon: '🧗', cat: 'core', counted: false },
+    { id: 'liggendebeinhev', name: 'Liggende beinhev', icon: '🔺', cat: 'core', counted: false },
+    { id: 'russiantwist', name: 'Russian twist', icon: '🌀', cat: 'core', counted: false }
   ];
-  const LEGACY = [
-    { id: 'markløft', name: 'Markløft', icon: '🔥' },
-    { id: 'skulderpress', name: 'Skulderpress', icon: '🙌' }, { id: 'utfall', name: 'Utfall', icon: '🦵' }, { id: 'pushups', name: 'Push-ups', icon: '⚡' }
-  ];
+  const LEGACY = [{ id: 'pushups', name: 'Push-ups', icon: '⚡', cat: 'overkropp', counted: false }]; // old id, not offered (Push-ups = armhevinger)
   const exInfo = id => EX.find(e => e.id === id) || LEGACY.find(e => e.id === id) || { id, name: id ? id[0].toUpperCase() + id.slice(1) : 'Øvelse', icon: '🏋️' };
+  // v8.55 search: lower-case, accents and æøå/äö folded, spaces/hyphens ignored. A name is compared in two spellings: å→a, ø→o and
+  // å→aa, ø→oe, so «tahev», «taahev» and «tåhev» all find Tåhev. Query words must all occur (parts of the name are enough).
+  const strip = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+  const fold = s => strip(String(s == null ? '' : s).toLowerCase().replace(/æ|ä/g, 'ae').replace(/ø|ö/g, 'o').replace(/å/g, 'a'));
+  const foldAlt = s => strip(String(s == null ? '' : s).toLowerCase().replace(/æ|ä/g, 'ae').replace(/ø|ö/g, 'oe').replace(/å/g, 'aa'));
+  const foldQ = s => String(s == null ? '' : s).toLowerCase().trim().split(/\s+/).map(fold).filter(Boolean);
+  function matches(names, q) { const ws = foldQ(q); if (!ws.length) return true; const ns = [].concat(names).flatMap(n => [fold(n), foldAlt(n)]); return ws.every(w => ns.some(n => n.includes(w))); }
+  // [{cat, items:[ex…]}] in CATS order, alphabetical inside each group (localeCompare)
+  function grouped(nameOf, locale, list = EX) {
+    return CATS.map(cat => ({ cat, items: list.filter(e => e.cat === cat).sort((a, b) => nameOf(a.id).localeCompare(nameOf(b.id), locale || 'nb')) })).filter(g => g.items.length);
+  }
+  // last distinct exercises used (newest first), only ones offered in the list; `first` (e.g. current teach choice) goes in front
+  function recent(sets, n = 5, first = []) {
+    const ok = new Set(EX.map(e => e.id)), out = [];
+    const add = id => { if (id && ok.has(id) && !out.includes(id)) out.push(id); };
+    [].concat(first).forEach(add);
+    for (const s of normalize(sets || []).reverse()) { if (out.length >= n) break; add(s.exercise); }
+    return out.slice(0, n);
+  }
   const read = (ls, k, d) => { try { const v = JSON.parse(ls.getItem(k)); return v == null ? d : v; } catch { return d; } };
   const t = s => new Date(s.timestamp).getTime();
   const vol = arr => arr.reduce((a, s) => a + (+s.reps || 0) * (+s.kg || 0), 0);
@@ -154,6 +212,6 @@
     };
     return api;
   }
-  const lib = { EX, LEGACY, exInfo, normalize, sessions, groupByExercise, kgHistory, weekly, weekStart, todaySets, summary, createStore, volume: vol };
+  const lib = { EX, LEGACY, CATS, fold, matches, grouped, recent, exInfo, normalize, sessions, groupByExercise, kgHistory, weekly, weekStart, todaySets, summary, createStore, volume: vol };
   if (typeof module !== 'undefined') module.exports = lib; else root.Store = lib;
 })(this);

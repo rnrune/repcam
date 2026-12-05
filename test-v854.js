@@ -22,7 +22,7 @@ function memKV() { const m = new Map(), cl = x => x && { ...JSON.parse(JSON.stri
   ok(await q.compact() === 0, 'compact is idempotent');
   // static guards
   const app = fs.readFileSync(__dirname + '/app.js', 'utf8'), html = fs.readFileSync(__dirname + '/index.html', 'utf8'), V = (app.match(/APP_VERSION = '([\d.]+)'/) || [])[1];
-  ok(V === '8.54' && [...html.matchAll(/\?v=([\d.]+)/g)].every(x => x[1] === V), 'version + cache bust ' + V);
+  ok(/^8\.\d+$/.test(V) && [...html.matchAll(/\?v=([\d.]+)/g)].every(x => x[1] === V), 'version + cache bust ' + V);
   ok(/padStart\(4, '0'\) \+ '-' \+ PAGE_ID/.test(app), 'teach chunk key has a page id');
   ok((app.match(/motion\.enable\(\)/g) || []).length === 2 && /\$\('go'\)\.onclick = \(\) => \{ const camP = getCam/.test(app) && /\$\('startOkt'\)\.onclick/.test(app), 'motion permission only asked in the Start økt / Fortsett taps');
   ok(!/teachStart'\)\.onclick = \(\) => \{[^}]*motion\.enable/.test(app) && /teachSetStart\('again'\); tapCam\(\)/.test(app), '«Start sett»: marker first, never a motion prompt');
