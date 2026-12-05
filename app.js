@@ -203,7 +203,7 @@ function wireSteppers(root, onChange) {
   });
 }
 /* v8.55 Øvelsesvelger (Rune 5.12): grupper Overkropp/Bein/Core (alfabetisk i hver), søkefelt (valgfritt, tastaturet åpnes ikke av seg selv)
-   og en rad «Sist brukt» (ett trykk). Gruppene er lukket til du trykker eller søker, så kg/reps under er synlige uten å bla. */
+   og en rad «Mest brukt» (6, ett trykk; sist valgte først). Gruppene er lukket til du trykker eller søker, så kg/reps under er synlige uten å bla. */
 const exNames = id => [exName(id), Store.exInfo(id).name, (typeof I18n !== 'undefined' && I18n.DICT.en['n.' + id]) || ''];
 function exGrid(sel, withAuto, recentIds) {
   const btn = e => `<button data-ex="${e.id}" class="${sel === e.id ? 'on' : ''}">${e.icon} ${esc(exName(e.id))}</button>`;
@@ -211,7 +211,7 @@ function exGrid(sel, withAuto, recentIds) {
   const cur = sel && Store.EX.find(e => e.id === sel);
   return `<div class="expick"><input class="inp exq" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="🔍 ${esc(L.t('ex.search'))}" aria-label="${esc(L.t('ex.search'))}">
     ${withAuto ? `<div class="exgrid"><button class="wide ${sel == null ? 'on' : ''}" data-ex=""><b>${L.t('w.autoPick')}</b><div class="muted small" style="margin:0">${L.t('w.autoPickSub')}</div></button></div>` : ''}
-    ${rec.length ? `<div class="exrecent"><div class="exh">${L.t('ex.recent')}</div><div class="exgrid">${rec.map(btn).join('')}</div></div>` : ''}
+    ${rec.length ? `<div class="exrecent"><div class="exh">${L.t('ex.popular')}</div><div class="exgrid">${rec.map(btn).join('')}</div></div>` : ''}
     ${withAuto ? '' : `<div class="exsel muted small">${cur ? '✓ ' + cur.icon + ' ' + esc(exName(cur.id)) : ''}</div>`}
     <div class="exlist">${Store.grouped(exName, L.locale).map(g => `<details class="exgroup"><summary>${L.t('cat.' + g.cat)} <span class="muted">${g.items.length}</span></summary><div class="exgrid">${g.items.map(btn).join('')}</div></details>`).join('')}</div>
     <div class="exnone muted small" hidden>${L.t('ex.none')}</div></div>`;
@@ -230,7 +230,7 @@ function wireEx(sh, onPick) {
     const se = root.querySelector('.exsel'); if (se) se.textContent = id ? '✓ ' + icon(id) + ' ' + exName(id) : '';
     onPick(id); });
 }
-const recentEx = first => Store.recent(store.sets(), 5, first);
+const recentEx = first => Store.popular(store.sets(), 6, first); // v8.55: «Mest brukt», computed once per open
 // v8.33 camera position per session (Rune): direction/angle/side once per workout, angle per exercise derived (camera.js)
 const camPos = () => (store.active() || {}).camera || null;
 const camName = a => L.t('cam.a.' + (a || 'none'));

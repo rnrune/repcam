@@ -43,11 +43,18 @@ const hits = q => S.EX.filter(e => m(e.id, q)).map(e => e.id);
 ok(hits('curl').sort().join() === 'bicepscurl,curl,hammercurl,lårcurl', 'curl → ' + hits('curl').join());
 ok(hits('taah').join() === 'tåhev' && hits('tahev').join() === 'tåhev', 'taah/tahev → Tåhev');
 ok(hits('zzz').length === 0, 'ingen treff');
-// 6) recent: newest first, distinct, max n, only offered ids, `first` in front
-const sets = [['knebøy', 1], ['benkpress', 2], ['hipthrust', 3], ['benkpress', 4], ['dips', 5], ['ukjent', 6], ['pullups', 7], ['tåhev', 8]].map(([e, i]) => ({ exercise: e, reps: 5, kg: 0, timestamp: new Date(Date.UTC(2026, 11, 5, 10, i)).toISOString() }));
-ok(S.recent(sets).join() === 'tåhev,pullups,dips,benkpress,hipthrust', 'sist brukt: ' + S.recent(sets).join());
-ok(S.recent(sets, 5, 'knebøy').join() === 'knebøy,tåhev,pullups,dips,benkpress', 'valgt øvelse først');
-ok(S.recent(sets, 3).length === 3 && S.recent([]).length === 0, 'maks n og tom historikk');
+// 6) «Mest brukt»: most sets first, ties -> most recently used, last chosen always first, max 6, only offered ids, empty history ok
+const mk = l => l.map(([e, i]) => ({ exercise: e, reps: 5, kg: 0, timestamp: new Date(Date.UTC(2026, 11, 5, 10, i)).toISOString() }));
+const sets = mk([['knebøy', 1], ['knebøy', 2], ['knebøy', 3], ['benkpress', 4], ['benkpress', 5], ['benkpress', 6], ['benkpress', 7], ['pullups', 8], ['pullups', 9], ['pullups', 10], ['skråbenk', 11], ['skråbenk', 12], ['roing', 13], ['roing', 14], ['ukjent', 15], ['ukjent', 16], ['ukjent', 17], ['ukjent', 18], ['curl', 19], ['dips', 20], ['tåhev', 21]]);
+ok(S.popular(sets).join() === 'benkpress,pullups,knebøy,roing,skråbenk,tåhev', 'rangering etter antall sett (ukjent id ignorert), uavgjort → sist brukt: ' + S.popular(sets).join());
+ok(S.popular(sets, 6, 'dips').join() === 'dips,benkpress,pullups,knebøy,roing,skråbenk', 'sist valgte først, så rangering: ' + S.popular(sets, 6, 'dips').join());
+ok(S.popular(sets, 6, 'benkpress').join() === 'benkpress,pullups,knebøy,roing,skråbenk,tåhev', 'sist valgte som også er mest brukt: ingen duplikat');
+ok(S.popular(sets, 6, 'hengendebeinhev').join() === 'hengendebeinhev,benkpress,pullups,knebøy,roing,skråbenk', 'sist valgte uten historikk kommer først');
+ok(S.popular(sets, 6, 'finnesikke')[0] === 'benkpress', 'ukjent «sist valgt» ignoreres');
+ok(S.popular(sets, 6).length === 6 && S.popular(sets, 3).length === 3 && new Set(S.popular(sets, 6)).size === 6, '6 unike, maks n');
+ok(S.popular(mk([['curl', 1], ['dips', 2]])).join() === 'dips,curl', 'uavgjort 1–1: nyeste først');
+ok(S.popular([]).length === 0 && S.popular(undefined).length === 0 && S.popular([], 6, 'knebøy').join() === 'knebøy', 'tom historikk: ingen rad, eller bare sist valgte');
+{ const big = []; for (let i = 0; i < 20000; i++) big.push({ exercise: S.EX[i % 44].id, reps: 5, kg: 0, timestamp: new Date(1e12 + i * 6e4).toISOString() }); const t0 = Date.now(); S.popular(big, 6, 'knebøy'); ok(Date.now() - t0 < 200, 'billig: 20 000 sett på ' + (Date.now() - t0) + ' ms'); }
 // 7) Strava text with new exercises, old names unchanged in format
 const blk = ST.describe([{ exercise: 'hipthrust', reps: 10, kg: 100 }, { exercise: 'vsitup', reps: 12, kg: 15 }, { exercise: 'knebøy', reps: 8, kg: 80 }], nb.exName);
 ok(blk.includes('Hip thrust: 10 × 100 kg') && blk.includes('V-situps: 12 × 15 kg') && blk.includes('Knebøy: 8 × 80 kg'), 'Strava-tekst: ' + blk.split('\n').slice(0, 4).join(' | '));

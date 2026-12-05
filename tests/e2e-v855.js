@@ -1,5 +1,5 @@
 // v8.55 E2E: øvelsesvelger (iPhone 13, fake camera): grupper Overkropp/Bein/Core alfabetisk, søkefelt som IKKE åpner tastaturet av seg selv,
-// «Sist brukt»-rad med ett trykk, kg/reps/vinkel fylt inn fra forrige runde; læremodus med ny øvelse (Tåhev) -> vanlig sett i historikk;
+// «Mest brukt»-rad med ett trykk, kg/reps/vinkel fylt inn fra forrige runde; læremodus med ny øvelse (Tåhev) -> vanlig sett i historikk;
 // vanlig modus: ny øvelse uten tellemodell -> liten «Legg inn sett»-skjerm (ingen krasj, ingen feil øvelse). Skjermbilder: $SHOTS (/workspace/repcam-shots/v855/)
 const { chromium, devices } = require('playwright-core');
 const fs = require('fs'), path = require('path'), http = require('http');
@@ -12,7 +12,7 @@ function serve() { const types = { '.js': 'text/javascript', '.html': 'text/html
     r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
   return new Promise(res => s.listen(0, '127.0.0.1', () => res(s))); }
 const T = (m, i) => new Date(Date.UTC(2026, 11, 1, 15, m, i)).toISOString();
-const HIST = [['knebøy', 8, 80, 1], ['benkpress', 5, 80, 5], ['skråbenk', 6, 60, 9], ['pullups', 6, 0, 13], ['roing', 8, 40, 17], ['curl', 10, 25, 21], ['dips', 10, 0, 25]].map(([e, r, k, m]) => ({ exercise: e, reps: r, kg: k, timestamp: T(m, 0), sessionId: 'old1' }));
+const HIST = [['knebøy', 1], ['knebøy', 2], ['knebøy', 3], ['benkpress', 4], ['benkpress', 5], ['benkpress', 6], ['benkpress', 7], ['pullups', 8], ['pullups', 9], ['pullups', 10], ['skråbenk', 11], ['skråbenk', 12], ['roing', 13], ['roing', 14], ['curl', 15], ['dips', 16]].map(([e, m]) => ({ exercise: e, reps: 8, kg: 40, timestamp: T(m, 0), sessionId: 'old1' }));
 const SEL = { ex: 'dips', angle: 'side', kg: 0, reps: 10, byEx: { benkpress: { angle: 'rear45', kg: 80, reps: 5 }, dips: { angle: 'side', kg: 0, reps: 10 }, tåhev: { angle: 'front', kg: 60, reps: 15 } }, at: T(26, 0) };
 async function mk(b, URL0, teach) {
   const ctx = await b.newContext({ ...devices['iPhone 13'], permissions: ['camera'] });
@@ -36,11 +36,11 @@ const state = p => p.evaluate(() => ({ active: document.activeElement && documen
       ok(!/exq/.test(s.active || ''), 'A: tastaturet åpnes ikke av seg selv (aktivt element: ' + s.active + ')');
       ok(s.groups.length === 3 && /^Overkropp \d+$/.test(s.groups[0]) && /^Bein \d+$/.test(s.groups[1]) && /^Core \d+$/.test(s.groups[2]), 'A: tre grupper med overskrift: ' + s.groups.join(' | '));
       ok(s.open === 0, 'A: gruppene er lukket (valgskjermen er kort, kg/reps synlig uten å bla)');
-      ok(s.recent.join() === 'dips,curl,roing,pullups,skråbenk', 'A: «Sist brukt» (valgt først, så siste historikk): ' + s.recent.join());
+      ok(s.recent.join() === 'dips,benkpress,pullups,knebøy,roing,skråbenk', 'A: «Mest brukt» (6; sist valgte først, så flest sett, uavgjort → nyeste): ' + s.recent.join());
       ok(await p.isVisible('#tKg') && await p.isVisible('#teachGo'), 'A: kg og Klar synlig uten å bla');
       await p.screenshot({ path: SH + 'A1-laeremodus-valgskjerm.png' });
-      // ett trykk på Sist brukt -> kg/reps/vinkel fra forrige runde
-      await p.click('#sheet .exrecent button[data-ex="curl"]'); ok(await p.inputValue('#tKg') !== '' , 'A: trykk på «Sist brukt» velger øvelsen');
+      // ett trykk på Mest brukt -> kg/reps/vinkel fra forrige runde
+      await p.click('#sheet .exrecent button[data-ex="knebøy"]'); ok(await p.inputValue('#tKg') !== '' , 'A: trykk på «Mest brukt» velger øvelsen');
       await p.$eval('#sheet .exlist button[data-ex="benkpress"]', b => b.click());
       ok((await p.inputValue('#tKg')) === '80' && (await p.inputValue('#tReps')) === '5' && await p.evaluate(() => document.querySelector('#tAng button.on')?.dataset.a === 'rear45'), 'A: benkpress: 80 kg · 5 reps · bakfra 45° fylt inn fra forrige runde');
       await p.click('#sheet .exrecent button[data-ex="dips"]');
@@ -52,7 +52,7 @@ const state = p => p.evaluate(() => ({ active: document.activeElement && documen
       // søk
       await p.evaluate(() => { document.getElementById('sheet').scrollTop = 0; }); await p.fill('#sheet .exq', 'taah'); await p.waitForTimeout(150); s = await state(p);
       ok(s.vis.join() === 'tåhev' && s.open === 1, 'A: søk «taah» → bare Tåhev, gruppen åpnes: ' + s.vis.join());
-      ok(await p.$eval('#sheet .exrecent', e => e.hidden), 'A: «Sist brukt» skjules under søk'); await p.screenshot({ path: SH + 'A3-sok-taah.png' });
+      ok(await p.$eval('#sheet .exrecent', e => e.hidden), 'A: «Mest brukt» skjules under søk'); await p.screenshot({ path: SH + 'A3-sok-taah.png' });
       await p.fill('#sheet .exq', 'SKRÅ'); s = await state(p); ok(s.vis.join() === 'skråbenk', 'A: søk «SKRÅ» (store bokstaver, å) → Skråbenk');
       await p.fill('#sheet .exq', 'curl'); s = await state(p); ok(s.vis.slice().sort().join() === 'bicepscurl,curl,hammercurl,lårcurl', 'A: søk «curl» → ' + s.vis.join());
       await p.fill('#sheet .exq', 'qqq'); ok(await p.isVisible('#sheet .exnone'), 'A: ingen treff-melding'); await p.screenshot({ path: SH + 'A4-sok-ingen-treff.png' });
@@ -68,7 +68,7 @@ const state = p => p.evaluate(() => ({ active: document.activeElement && documen
       ok(sets.length === 1 && sets[0].exercise === 'tåhev' && sets[0].reps === 15 && sets[0].kg === 60, 'A: ny øvelse lagret som vanlig sett i historikken: ' + JSON.stringify(sets.map(x => [x.exercise, x.reps, x.kg])));
       ok(!JSON.stringify(sets).match(/teach|lære/i), 'A: ingen læremodus-felt i settet');
       const ts = sets[0].timestamp; await p.click('#teachNext'); await p.waitForSelector('#sheet.on #teachGo'); s = await state(p);
-      ok(s.recent[0] === 'tåhev' && s.recent.length === 5, 'A: Neste øvelse: Tåhev øverst i «Sist brukt»: ' + s.recent.join());
+      ok(s.recent.join() === 'tåhev,benkpress,pullups,knebøy,roing,skråbenk', 'A: Neste øvelse: sist valgte (Tåhev) først, så mest brukt: ' + s.recent.join());
       await p.screenshot({ path: SH + 'A6-neste-ovelse.png' });
       ok(errs.length === 0, 'A: ingen sidefeil ' + errs.join('|')); }
     // ---- B) vanlig modus
@@ -78,10 +78,11 @@ const state = p => p.evaluate(() => ({ active: document.activeElement && documen
       await p.waitForTimeout(500); await p.click('#exChip'); await p.waitForSelector('#sheet.on .expick');
       let s = await state(p);
       ok(!/exq/.test(s.active || '') && s.open === 0 && s.groups.length === 3, 'B: vanlig valgskjerm: ingen tastatur, 3 lukkede grupper');
-      ok(s.recent.length === 5 && s.recent[0] === 'dips', 'B: «Sist brukt»: ' + s.recent.join()); ok(await p.isVisible('#sheet button[data-ex=""]'), 'B: «Automatisk» finnes fortsatt øverst');
+      ok(s.recent.join() === 'benkpress,pullups,knebøy,roing,skråbenk,dips', 'B: «Mest brukt» (ingen valgt ennå): ' + s.recent.join()); ok(await p.isVisible('#sheet button[data-ex=""]'), 'B: «Automatisk» finnes fortsatt øverst');
       await p.screenshot({ path: SH + 'B1-vanlig-valgskjerm.png' });
       await p.click('#sheet .exrecent button[data-ex="roing"]'); await p.waitForTimeout(300);
       ok(await p.evaluate(() => JSON.parse(localStorage.getItem('repcam.active') || '{}').manualEx === 'roing'), 'B: telt øvelse (roing) velges som før');
+      await p.click('#exChip'); await p.waitForSelector('#sheet.on .expick'); ok((await state(p)).recent[0] === 'roing', 'B: sist valgte (roing) står først neste gang'); await p.keyboard.press('Escape'); await p.evaluate(() => document.getElementById('sheetBg').click()); await p.waitForTimeout(400);
       // ny øvelse uten tellemodell
       await p.click('#exChip'); await p.waitForSelector('#sheet.on .expick'); await p.fill('#sheet .exq', 'hip'); await p.press('#sheet .exq', 'Enter'); await p.waitForSelector('#sheet.on #mSave');
       await p.screenshot({ path: SH + 'B2-ny-ovelse-legg-inn-sett.png' });

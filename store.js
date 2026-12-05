@@ -72,13 +72,14 @@
   function grouped(nameOf, locale, list = EX) {
     return CATS.map(cat => ({ cat, items: list.filter(e => e.cat === cat).sort((a, b) => nameOf(a.id).localeCompare(nameOf(b.id), locale || 'nb')) })).filter(g => g.items.length);
   }
-  // last distinct exercises used (newest first), only ones offered in the list; `first` (e.g. current teach choice) goes in front
-  function recent(sets, n = 5, first = []) {
-    const ok = new Set(EX.map(e => e.id)), out = [];
-    const add = id => { if (id && ok.has(id) && !out.includes(id)) out.push(id); };
-    [].concat(first).forEach(add);
-    for (const s of normalize(sets || []).reverse()) { if (out.length >= n) break; add(s.exercise); }
-    return out.slice(0, n);
+  // v8.55 «Mest brukt» (Rune 5.12): most sets per exercise in the local history first, ties -> most recently used; `first` (the last
+  // chosen exercise) is always in front. One pass over the sets, computed once when the picker opens. No history -> just `first` (or nothing).
+  function popular(sets, n = 6, first = []) {
+    const ok = new Set(EX.map(e => e.id)), cnt = new Map(), last = new Map();
+    for (const s of sets || []) { if (!s || !ok.has(s.exercise)) continue; const ts = s.timestamp ? new Date(s.timestamp).getTime() || 0 : 0; cnt.set(s.exercise, (cnt.get(s.exercise) || 0) + 1); if (ts >= (last.get(s.exercise) || 0)) last.set(s.exercise, ts); }
+    const out = []; [].concat(first).forEach(id => { if (id && ok.has(id) && !out.includes(id)) out.push(id); });
+    const rest = [...cnt.keys()].filter(id => !out.includes(id)).sort((a, b) => cnt.get(b) - cnt.get(a) || last.get(b) - last.get(a));
+    return out.concat(rest).slice(0, n);
   }
   const read = (ls, k, d) => { try { const v = JSON.parse(ls.getItem(k)); return v == null ? d : v; } catch { return d; } };
   const t = s => new Date(s.timestamp).getTime();
@@ -212,6 +213,6 @@
     };
     return api;
   }
-  const lib = { EX, LEGACY, CATS, fold, matches, grouped, recent, exInfo, normalize, sessions, groupByExercise, kgHistory, weekly, weekStart, todaySets, summary, createStore, volume: vol };
+  const lib = { EX, LEGACY, CATS, fold, matches, grouped, popular, exInfo, normalize, sessions, groupByExercise, kgHistory, weekly, weekStart, todaySets, summary, createStore, volume: vol };
   if (typeof module !== 'undefined') module.exports = lib; else root.Store = lib;
 })(this);
