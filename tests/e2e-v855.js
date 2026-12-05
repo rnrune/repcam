@@ -36,9 +36,13 @@ const state = p => p.evaluate(() => ({ active: document.activeElement && documen
       ok(!/exq/.test(s.active || ''), 'A: tastaturet åpnes ikke av seg selv (aktivt element: ' + s.active + ')');
       ok(s.groups.length === 3 && /^Overkropp \d+$/.test(s.groups[0]) && /^Bein \d+$/.test(s.groups[1]) && /^Core \d+$/.test(s.groups[2]), 'A: tre grupper med overskrift: ' + s.groups.join(' | '));
       ok(s.open === 0, 'A: gruppene er lukket (valgskjermen er kort, kg/reps synlig uten å bla)');
+      const nums = await p.$$eval('#sheet details.exgroup summary > span', els => els.map(e => { const r = e.getBoundingClientRect(); return { t: e.textContent.trim(), left: +r.left.toFixed(1), right: +r.right.toFixed(1), width: +r.width.toFixed(1) }; }));
+      ok(nums.length === 3 && nums.map(n => n.t).join() === '21,15,8', 'A: tre antallstall: ' + nums.map(n => n.t).join());
+      ok(nums.every(n => Math.abs(n.left - nums[0].left) < 1 && Math.abs(n.right - nums[0].right) < 1), 'A: antallstallene er justert likt (samme venstre og høyre kant, uavhengig av navn og siffer): ' + JSON.stringify(nums));
+
       ok(s.recent.join() === 'dips,benkpress,pullups,knebøy,roing,skråbenk', 'A: «Mest brukt» (6; sist valgte først, så flest sett, uavgjort → nyeste): ' + s.recent.join());
       ok(await p.isVisible('#tKg') && await p.isVisible('#teachGo'), 'A: kg og Klar synlig uten å bla');
-      await p.screenshot({ path: SH + 'A1-laeremodus-valgskjerm.png' });
+      await p.screenshot({ path: SH + 'A1-laeremodus-valgskjerm.png' }); await p.screenshot({ path: SH + 'C-grupper-tall-alignet.png' });
       // ett trykk på Mest brukt -> kg/reps/vinkel fra forrige runde
       await p.click('#sheet .exrecent button[data-ex="knebøy"]'); ok(await p.inputValue('#tKg') !== '' , 'A: trykk på «Mest brukt» velger øvelsen');
       await p.$eval('#sheet .exlist button[data-ex="benkpress"]', b => b.click());

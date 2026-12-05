@@ -278,9 +278,10 @@ body.teachSet #teachDone{min-height:72px;font-size:21px}
 .expick .exh{font-size:13px;font-weight:700;color:var(--mut,#8a8a8e);text-transform:uppercase;letter-spacing:.04em;margin:8px 0 0}
 .expick .exsel{min-height:18px;margin:2px 0}
 .expick details.exgroup{border:1px solid var(--line);border-radius:14px;margin:6px 0;background:var(--chip)}
-.expick details.exgroup summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-weight:700;font-size:17px;cursor:pointer;list-style:none}
+.expick details.exgroup summary{min-height:48px;display:flex;align-items:center;padding:0 14px;font-weight:700;font-size:17px;cursor:pointer;list-style:none}
 .expick details.exgroup summary::-webkit-details-marker{display:none}
-.expick details.exgroup summary::after{content:'▾';margin-left:8px;opacity:.6}
+.expick details.exgroup summary>span{margin-left:auto;width:2ch;flex:0 0 2ch;text-align:right;font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.expick details.exgroup summary::after{content:'▾';flex:0 0 1.25em;width:1.25em;margin-left:8px;text-align:right;opacity:.6}
 .expick details.exgroup[open] summary::after{content:'▴'}
 .expick details.exgroup .exgrid{margin:0;padding:0 8px 8px}
 .expick .exgrid button{font-size:15px}
