@@ -55,6 +55,7 @@
   // v8.47 rigging with the legs (mw3un16x 'bulgarsk 4', mw14lzxg 'halvmark 4': walking between stations). Squat/split squat/RDL sets keep the
   // hips in place: interquartile horizontal hip travel over the set ≤ 0.51 torso on every real set in the eval (median ≈0.25); the two
   // rigging clips are 1.33 and 0.97. A leg set whose hip-travel IQR exceeds iqrMax is not saved (Reps sig check, like 'posture').
+  const SLOW_DOWN_CFG = { back: 5, tol: 0.03, minGain: 0.05, mode: 'shadow' /* v8.56: on | shadow | off; repcam.slowDown */, shadowLog: [] };
   const UPRIGHT_EDGE_CFG = { minDeg: 10, leadDeg: 20, frac: 0, flip: 120, minReps: 3, mode: 'shadow' /* v8.56: on | shadow | off; kill switch repcam.uprightEdge */, shadowLog: [] };
   const LEG_TRAVEL_CFG = { ex: ['knebøy', 'bulgarsk', 'halvmark'], iqrMax: 0.8, mode: 'on' /* on | shadow | off */, shadowLog: [] };
   const HIP_FOLLOW_CFG = { ratio: 0.6, minVis: 0.6, mode: 'on' /* on | shadow | off */, shadowLog: [] };
@@ -230,7 +231,7 @@
         if (!def.posture || def.posture(g, ref)) qa.pose++;
         qa.tSum = (qa.tSum || 0) + g.torsoTilt; qa.tN = (qa.tN || 0) + 1;
       }
-      if (lastGood != null && t - lastGood > 1.5) { checkPend(t, true); s = null; s0T = null; state = 'top'; top = []; hist = []; raw3 = []; qa = null; } // long dropout: restart tracking (keep reps)
+      if (lastGood != null && t - lastGood > 1.5) { dropTop = s != null ? { v: Math.max(s, top.length ? hiNow() : s), t: lastGood } : null; checkPend(t, true); s = null; s0T = null; state = 'top'; top = []; hist = []; raw3 = []; qa = null; } // long dropout: restart tracking (keep reps)
       if (FILTER_CFG.medWin) { raw3.push([t, raw]); while (raw3.length > 1 && raw3[0][0] < t - FILTER_CFG.medWin) raw3.shift(); /* v8.26: time-based spike median (frame-rate independent) */
         if (raw3.length >= 3) { const a = raw3.map(p => p[1]).sort((x, y) => x - y); raw = a.length % 2 ? a[a.length >> 1] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2; } }
       else { raw3.push(raw); if (raw3.length > 3) raw3.shift(); if (raw3.length === 3) raw = [...raw3].sort((x, y) => x - y)[1]; }
@@ -247,7 +248,11 @@
       if (state === 'top') { if (def.countAtTop) wyTop = Math.min(wyTop ?? g.wrM.y, g.wrM.y); // hands on the bar while hanging
         top.push([t, s]); while (top.length && top[0][0] < t - topWin) top.shift();
         const hi = hiNow();
-        if (hi - s > thrDown) { if (pend) checkPend(t, true); state = 'down'; lo = s; tDown = t; wy0 = wyTop ?? g.wrM.y; topHit = null; qa = { n: 0, bad: 0, pose: 0, xMin: Infinity, xMax: -Infinity, topOk: topHeld(t) }; top0 = hi; auxLo = aux; auxHi = aux; aux2Lo = aux2; aux2Hi = aux2; }
+        if (hi - s > thrDown) { if (pend) checkPend(t, true); state = 'down'; lo = s; tDown = t; wy0 = wyTop ?? g.wrM.y; topHit = null; qa = { n: 0, bad: 0, pose: 0, xMin: Infinity, xMax: -Infinity, topOk: topHeld(t) }; top0 = hi; auxLo = aux; auxHi = aux; aux2Lo = aux2; aux2Hi = aux2;
+          // v8.56 SLOW_DOWN_CFG: a slow first descent (> topWin s, e.g. 3 s eccentric squat) starts above the 2 s top window: follow the
+          // monotone descent back through hist to its real top, so the rep's amplitude is not underestimated (and then rejected as overshoot)
+          { const D = SLOW_DOWN_CFG; if (D.mode !== 'off') { let m = hi; for (let j = hist.length - 1; j >= 0 && hist[j][0] >= t - D.back; j--) { if (hist[j][1] < m - D.tol) break; if (hist[j][1] > m) m = hist[j][1]; } if (dropTop && t - dropTop.t <= D.back && dropTop.v > m) m = dropTop.v; dropTop = null;
+            if (m - hi > D.minGain) { if (D.mode === 'on') top0 = m; else if (D.shadowLog.length < 50) D.shadowLog.push({ ex: exId, t: +t.toFixed(1), hi: +hi.toFixed(2), top: +m.toFixed(2) }); } } } }
       } else {
         if (s < lo) lo = s;
         // v8.19 pull-ups (countAtTop): remember that the FULL top was reached (deep enough, hands still on the bar). If the hands then
@@ -277,7 +282,7 @@
       }
       return out(true);
     }
-    let top0 = 0, wy0 = 0, wyTop = null, topHit = null;
+    let top0 = 0, wy0 = 0, wyTop = null, topHit = null, dropTop = null; // v8.56 dropTop: signal level right before a long dropout (SLOW_DOWN_CFG)
     // v8.8: was the exercise posture held (≥80 % of frames) during the top right before this descent? A set that starts
     // tracking at the top (no history yet) passes; only a top seen OUT of posture (kneeling, lowering to the floor) fails.
     function topHeld(t) { if (!def.topHold) return true; const w = topPose.filter(p => p[0] >= t - def.topHold - 0.3 && p[0] < t);
@@ -801,6 +806,6 @@
     if (rowLike && R0.from.includes(ex)) return 'roing';
     return ex;
   }
-  const api = { UPRIGHT_EDGE_CFG, SAVE_KEEP_CFG, RELOCK_TIE_CFG, LEG_TRAVEL_CFG, HIP_FOLLOW_CFG, AUTO_RESET_CFG, SIG_CFG, createSigTracker, RELOCK_CFG, SPLIT_CFG, BULG_COUNT_CFG, AMP_DUR_CFG, RDL_TAIL_CFG, MIN_SET, minSet, CUT_SAVE_CFG, readySets, PAUSE_END_CFG, pauseReady, SHORT_JUNK_CFG, isShortJunk, EX_FIX_CFG, fixWin, fixExercise, FILTER_CFG, TEMPO_CFG, tempoSlow, angle, geom, EX, IDS, relock, plausibleSet, createCounter, createCameraGate, createRecognizer, createPicker, createAngleCounter };
+  const api = { SLOW_DOWN_CFG, UPRIGHT_EDGE_CFG, SAVE_KEEP_CFG, RELOCK_TIE_CFG, LEG_TRAVEL_CFG, HIP_FOLLOW_CFG, AUTO_RESET_CFG, SIG_CFG, createSigTracker, RELOCK_CFG, SPLIT_CFG, BULG_COUNT_CFG, AMP_DUR_CFG, RDL_TAIL_CFG, MIN_SET, minSet, CUT_SAVE_CFG, readySets, PAUSE_END_CFG, pauseReady, SHORT_JUNK_CFG, isShortJunk, EX_FIX_CFG, fixWin, fixExercise, FILTER_CFG, TEMPO_CFG, tempoSlow, angle, geom, EX, IDS, relock, plausibleSet, createCounter, createCameraGate, createRecognizer, createPicker, createAngleCounter };
   if (typeof module !== 'undefined') module.exports = api; else root.Reps = api;
 })(this);
