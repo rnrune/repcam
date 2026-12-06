@@ -56,7 +56,8 @@
   // hips in place: interquartile horizontal hip travel over the set ≤ 0.51 torso on every real set in the eval (median ≈0.25); the two
   // rigging clips are 1.33 and 0.97. A leg set whose hip-travel IQR exceeds iqrMax is not saved (Reps sig check, like 'posture').
   const SLOW_DOWN_CFG = { back: 5, tol: 0.03, minGain: 0.05, mode: 'shadow' /* v8.56: on | shadow | off; repcam.slowDown */, shadowLog: [] };
-  const UPRIGHT_EDGE_CFG = { minDeg: 10, leadDeg: 20, frac: 0, flip: 120, minReps: 3, mode: 'shadow' /* v8.56: on | shadow | off; kill switch repcam.uprightEdge */, shadowLog: [] };
+  const TYP_AMP_CFG = { mode: 'shadow' /* v8.56: on = lower median of recent amplitudes; repcam.typAmp */ };
+  const UPRIGHT_EDGE_CFG = { minDeg: 10, leadDeg: 20, softDeg: 6, gapRatio: 1.5, frac: 0, flip: 120, minReps: 3, mode: 'shadow' /* v8.56: on | shadow | off; kill switch repcam.uprightEdge */, shadowLog: [] };
   const LEG_TRAVEL_CFG = { ex: ['knebøy', 'bulgarsk', 'halvmark'], iqrMax: 0.8, mode: 'on' /* on | shadow | off */, shadowLog: [] };
   const HIP_FOLLOW_CFG = { ratio: 0.6, minVis: 0.6, mode: 'on' /* on | shadow | off */, shadowLog: [] };
   const RDL_TAIL_CFG = { ratio: 2.5, gap: 1.4, minReps: 4, mode: 'on' /* on | shadow | off */, shadowLog: [] };
@@ -136,7 +137,7 @@
     const repSy = new Map(), repTilt = new Map(); // v8.39: mean torso tilt per counted rep // v8.38: shoulder travel per counted rep (rep time → range, body-scale units)
     function reset() { repSy.clear(); repTilt.clear(); bendT = null; ended = false; tents = []; rejected = 0; qa = null; s = null; lastT = null; ref = 0; refBuf = []; state = 'top'; top = []; hist = []; lo = null; tDown = 0; reps = 0; amps = []; shBuf = []; lastRepT = null; lastGood = null; repTimes = []; repAmps = []; raw3 = []; pend = null; s0T = null; topPose = []; }
     reset();
-    const typAmp = () => { if (!amps.length) return null; const a = [...amps].sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
+    const typAmp = () => { if (!amps.length) return null; const a = [...amps].sort((x, y) => x - y); return a[TYP_AMP_CFG.mode === 'on' && reps > 0 ? (a.length - 1) >> 1 : Math.floor(a.length / 2)]; }; // v8.56 TYP_AMP_CFG: lower median (one big setup excursion among few amplitudes must not set the bar)
     const hiNow = () => top.length ? Math.max(...top.map(p => p[1])) : s;
     // STRICT mode (default): a candidate rep must (a) come from a clean window — key landmarks visible and inside the frame,
     // the body not travelling across the frame, the exercise posture held — and (b) the FIRST rep of a set is only
@@ -384,7 +385,11 @@
       // Generalises the row-only tailTilt to every exercise and both edges, relative to the set's own median tilt.
       { const U = UPRIGHT_EDGE_CFG; if (U.mode !== 'off') for (let it = 0; it < 6 && reps > U.minReps; it++) {
         const tl = repTimes.map(x => repTilt.get(x) ?? NaN), hit = i => { const o = tl.filter((v, j) => j !== i && isFinite(v)).sort((x, y) => x - y); if (o.length < U.minReps || !isFinite(tl[i])) return false;
-          const mo = o[(o.length - 1) >> 1]; return tl[i] < mo - Math.max(i ? U.minDeg : U.leadDeg, U.frac * mo) || (tl[i] > U.flip && mo < U.flip - 30); };
+          const mo = o[(o.length - 1) >> 1];
+          if (i && U.softDeg != null && tl[i] < mo - U.softDeg && reps >= 4) { let k = i; while (k > 1 && tl[k - 1] < mo - U.softDeg) k--; // softer tilt: the trailing run of
+            const gs = []; for (let j = 1; j < k; j++) gs.push(repTimes[j] - repTimes[j - 1]); gs.sort((x, y) => x - y); // upright reps starts after a rhythm break
+            if (gs.length >= 2 && repTimes[k] - repTimes[k - 1] >= U.gapRatio * gs[(gs.length - 1) >> 1]) return true; }
+          return tl[i] < mo - Math.max(i ? U.minDeg : U.leadDeg, U.frac * mo) || (tl[i] > U.flip && mo < U.flip - 30); };
         const i = hit(reps - 1) ? reps - 1 : hit(0) ? 0 : -1; if (i < 0) break;
         if (U.mode === 'shadow') { if (U.shadowLog.length < 50) U.shadowLog.push({ ex: exId, t: +repTimes[i].toFixed(1), tilt: Math.round(tl[i]) }); break; }
         reps--; repTimes.splice(i, 1); repAmps.splice(i, 1); } }
@@ -806,6 +811,6 @@
     if (rowLike && R0.from.includes(ex)) return 'roing';
     return ex;
   }
-  const api = { SLOW_DOWN_CFG, UPRIGHT_EDGE_CFG, SAVE_KEEP_CFG, RELOCK_TIE_CFG, LEG_TRAVEL_CFG, HIP_FOLLOW_CFG, AUTO_RESET_CFG, SIG_CFG, createSigTracker, RELOCK_CFG, SPLIT_CFG, BULG_COUNT_CFG, AMP_DUR_CFG, RDL_TAIL_CFG, MIN_SET, minSet, CUT_SAVE_CFG, readySets, PAUSE_END_CFG, pauseReady, SHORT_JUNK_CFG, isShortJunk, EX_FIX_CFG, fixWin, fixExercise, FILTER_CFG, TEMPO_CFG, tempoSlow, angle, geom, EX, IDS, relock, plausibleSet, createCounter, createCameraGate, createRecognizer, createPicker, createAngleCounter };
+  const api = { TYP_AMP_CFG, SLOW_DOWN_CFG, UPRIGHT_EDGE_CFG, SAVE_KEEP_CFG, RELOCK_TIE_CFG, LEG_TRAVEL_CFG, HIP_FOLLOW_CFG, AUTO_RESET_CFG, SIG_CFG, createSigTracker, RELOCK_CFG, SPLIT_CFG, BULG_COUNT_CFG, AMP_DUR_CFG, RDL_TAIL_CFG, MIN_SET, minSet, CUT_SAVE_CFG, readySets, PAUSE_END_CFG, pauseReady, SHORT_JUNK_CFG, isShortJunk, EX_FIX_CFG, fixWin, fixExercise, FILTER_CFG, TEMPO_CFG, tempoSlow, angle, geom, EX, IDS, relock, plausibleSet, createCounter, createCameraGate, createRecognizer, createPicker, createAngleCounter };
   if (typeof module !== 'undefined') module.exports = api; else root.Reps = api;
 })(this);

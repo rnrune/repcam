@@ -50,7 +50,7 @@ if (localStorage.getItem('repcam.vsitIdle') === 'off' && Reps.EX.vsitup) Reps.EX
 /* v8.51b: plate is not authoritative unless the pose counter also has a press — repcam.platePerson = off | shadow | on */
 { const m = localStorage.getItem('repcam.platePerson'); if (window.Plate && Plate.PLATE_PERSON_CFG && (m === 'off' || m === 'shadow' || m === 'on')) Plate.PLATE_PERSON_CFG.mode = m; }
 /* v8.56: telling-regler fra læremodus 1.12 + 6.12 — hver har repcam.<navn> = off | shadow | on (standard shadow: bare logg i klipp-meta v856Log) */
-{ for (const [k, c] of [['uprightEdge', 'UPRIGHT_EDGE_CFG'], ['slowDown', 'SLOW_DOWN_CFG']]) { const m = localStorage.getItem('repcam.' + k); if (Reps[c] && (m === 'off' || m === 'shadow' || m === 'on')) Reps[c].mode = m; } }
+{ for (const [k, c] of [['uprightEdge', 'UPRIGHT_EDGE_CFG'], ['slowDown', 'SLOW_DOWN_CFG'], ['typAmp', 'TYP_AMP_CFG']]) { const m = localStorage.getItem('repcam.' + k); if (Reps[c] && (m === 'off' || m === 'shadow' || m === 'on')) Reps[c].mode = m; } }
 /* v8.52a: end the current set after a long pause / station change — repcam.pauseEnd = off | shadow | on */
 { const m = localStorage.getItem('repcam.pauseEnd'); if (Reps.PAUSE_END_CFG && (m === 'off' || m === 'shadow' || m === 'on')) Reps.PAUSE_END_CFG.mode = m; }
 /* v8.52b: drop auto 2-rep knebøy/halvmark (walk/setup) — repcam.shortJunk = off | shadow | on */
