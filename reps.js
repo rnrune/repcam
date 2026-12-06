@@ -57,7 +57,7 @@
   // rigging clips are 1.33 and 0.97. A leg set whose hip-travel IQR exceeds iqrMax is not saved (Reps sig check, like 'posture').
   const SLOW_DOWN_CFG = { back: 5, tol: 0.03, minGain: 0.05, mode: 'shadow' /* v8.56: on | shadow | off; repcam.slowDown */, shadowLog: [] };
   const TYP_AMP_CFG = { mode: 'shadow' /* v8.56: on = lower median of recent amplitudes; repcam.typAmp */ };
-  const UPRIGHT_EDGE_CFG = { minDeg: 10, leadDeg: 20, softDeg: 6, gapRatio: 1.5, frac: 0, flip: 120, minReps: 3, mode: 'shadow' /* v8.56: on | shadow | off; kill switch repcam.uprightEdge */, shadowLog: [] };
+  const UPRIGHT_EDGE_CFG = { minDeg: 10, leadDeg: 20, softDeg: 6, gapRatio: 1.5, frac: 0, flip: 120, minReps: 3, bigDeg: 25, hardGap: 1.3 /* v8.56b: 10–25° more upright needs a gap ≥1.3× median as well */, maxMad: 8 /* skip when the other reps' tilt MAD > 8° */, skip: ['pullups', 'dips'] /* hanging/support: torso vertical throughout, tilt says nothing */, mode: 'shadow' /* v8.56: on | shadow | off; kill switch repcam.uprightEdge */, shadowLog: [] };
   const LEG_TRAVEL_CFG = { ex: ['knebøy', 'bulgarsk', 'halvmark'], iqrMax: 0.8, mode: 'on' /* on | shadow | off */, shadowLog: [] };
   const HIP_FOLLOW_CFG = { ratio: 0.6, minVis: 0.6, mode: 'on' /* on | shadow | off */, shadowLog: [] };
   const RDL_TAIL_CFG = { ratio: 2.5, gap: 1.4, minReps: 4, mode: 'on' /* on | shadow | off */, shadowLog: [] };
@@ -383,13 +383,20 @@
       // v8.56 UPRIGHT_EDGE_CFG (Rune 6.12 teach data): an edge 'rep' done with the torso clearly MORE UPRIGHT than the rest of the set
       // (sitting up off the bench, standing up after rows/V-sits) or with a flipped pose is getting in/out of the exercise, not a rep.
       // Generalises the row-only tailTilt to every exercise and both edges, relative to the set's own median tilt.
-      { const U = UPRIGHT_EDGE_CFG; if (U.mode !== 'off') for (let it = 0; it < 6 && reps > U.minReps; it++) {
+      { const U = UPRIGHT_EDGE_CFG; if (U.mode !== 'off' && !(U.skip || []).includes(exId)) for (let it = 0; it < 6 && reps > U.minReps; it++) {
         const tl = repTimes.map(x => repTilt.get(x) ?? NaN), hit = i => { const o = tl.filter((v, j) => j !== i && isFinite(v)).sort((x, y) => x - y); if (o.length < U.minReps || !isFinite(tl[i])) return false;
           const mo = o[(o.length - 1) >> 1];
+          if (U.maxMad != null) { const dv = o.map(v => Math.abs(v - mo)).sort((x, y) => x - y); if (dv[(dv.length - 1) >> 1] > U.maxMad) return false; } // the rest of the set has no steady posture: tilt is noise here
           if (i && U.softDeg != null && tl[i] < mo - U.softDeg && reps >= 4) { let k = i; while (k > 1 && tl[k - 1] < mo - U.softDeg) k--; // softer tilt: the trailing run of
             const gs = []; for (let j = 1; j < k; j++) gs.push(repTimes[j] - repTimes[j - 1]); gs.sort((x, y) => x - y); // upright reps starts after a rhythm break
             if (gs.length >= 2 && repTimes[k] - repTimes[k - 1] >= U.gapRatio * gs[(gs.length - 1) >> 1]) return true; }
-          return tl[i] < mo - Math.max(i ? U.minDeg : U.leadDeg, U.frac * mo) || (tl[i] > U.flip && mo < U.flip - 30); };
+          if (tl[i] > U.flip && mo < U.flip - 30) return true;
+          if (!(tl[i] < mo - Math.max(i ? U.minDeg : U.leadDeg, U.frac * mo))) return false;
+          if (U.hardGap == null || tl[i] < mo - U.bigDeg) return true; // a moderate tilt change alone is not enough: the edge rep must also break the rhythm
+          const gg = []; for (let j = 1; j < reps; j++) gg.push(repTimes[j] - repTimes[j - 1]); gg.sort((x, y) => x - y);
+          const off = v => v < mo - U.minDeg || (v > U.flip && mo < U.flip - 30); let k = i; // the whole edge run of off-posture reps
+          if (i) { while (k > 1 && off(tl[k - 1])) k--; } else { while (k < reps - 2 && off(tl[k + 1])) k++; }
+          const eg = i ? repTimes[k] - repTimes[k - 1] : repTimes[k + 1] - repTimes[k]; return eg >= U.hardGap * gg[(gg.length - 1) >> 1]; };
         const i = hit(reps - 1) ? reps - 1 : hit(0) ? 0 : -1; if (i < 0) break;
         if (U.mode === 'shadow') { if (U.shadowLog.length < 50) U.shadowLog.push({ ex: exId, t: +repTimes[i].toFixed(1), tilt: Math.round(tl[i]) }); break; }
         reps--; repTimes.splice(i, 1); repAmps.splice(i, 1); } }
