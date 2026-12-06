@@ -26,11 +26,11 @@ function serve() { const types = { '.js': 'text/javascript', '.html': 'text/html
     };
     const a = await boot();
     const v = await a.p.evaluate(() => ({ app: __repcam.APP_VERSION, src: [...document.querySelectorAll('script[src],link[rel=stylesheet]')].map(el => el.src || el.href).filter(u => /(?:app|reps|store|style|i18n|rest|bar|plate|camera|strava|wake|feedback)/.test(u)).map(u => u.split('?')[1] || '') }));
-    ok(v.app === '8.56', 'APP_VERSION er 8.56: ' + v.app);
-    ok(v.src.length >= 12 && v.src.every(q => q === 'v=8.56'), 'cache-busters ?v=8.56 på ' + v.src.length + ' filer: ' + JSON.stringify(v.src));
+    ok(parseFloat(v.app) >= 8.56, 'APP_VERSION ≥ 8.56: ' + v.app);
+    ok(v.src.length >= 12 && v.src.every(q => q === 'v=' + v.app), 'cache-busters ?v=' + v.app + ' på ' + v.src.length + ' filer: ' + JSON.stringify(v.src));
     const modes = await a.p.evaluate(() => ({ u: window.Reps.UPRIGHT_EDGE_CFG.mode, s: window.Reps.SLOW_DOWN_CFG.mode, t: window.Reps.TYP_AMP_CFG.mode, log: /v856Log/.test(String(window.__repcam && document.documentElement && true) && (window.__repcam ? '1' : '')) }));
     // v856Log lives in clip-meta builder; check it is in the loaded app.js source via a fetch
-    const srcHas = await a.p.evaluate(async () => { const t = await (await fetch('app.js?v=8.56')).text(); return t.includes('v856Log:') && t.includes("['uprightEdge'") && t.includes("['slowDown'") && t.includes("['typAmp'"); });
+    const srcHas = await a.p.evaluate(async () => { const t = await (await fetch('app.js')).text(); return t.includes('v856Log:') && t.includes("['uprightEdge'") && t.includes("['slowDown'") && t.includes("['typAmp'"); });
     ok(modes.u === 'shadow' && modes.s === 'shadow' && modes.t === 'shadow', 'standard er skygge: ' + JSON.stringify(modes));
     ok(srcHas, 'app.js inneholder v856Log og de tre bryterne');
     await a.ctx.close();

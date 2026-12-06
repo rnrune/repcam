@@ -17,7 +17,7 @@ const IDLE_END_MS = +(LS.getItem('repcam.idleEndMs') || 10 * 60e3); // on screen
 // for AWAY_END_MS (default 30 min), measured from the last rep, and the app was away (background or closed).
 const AWAY_END_MS = +(LS.getItem('repcam.awayEndMs') || 30 * 60e3);
 const wake = Wake.createWake();
-const APP_VERSION = '8.56';
+const APP_VERSION = '8.57';
 let lastVW = 0, lastVH = 0; // v8.34: last non-zero camera size (aspect + clip meta)
 /* v8.31 dips kill switch: localStorage repcam.dipsFix = off (both off) | shadow (dismount check logs only) */
 { const m = localStorage.getItem('repcam.dipsFix'); if (m === 'off') { Reps.EX.dips.ampIdle = null; Reps.EX.dips.tailTop = null; } else if (m === 'shadow') Reps.EX.dips.tailTop.mode = 'shadow'; }
@@ -1102,13 +1102,20 @@ function onShow() {
 // rebind request is sticky (fitRebind) until it has been applied to a live stream, and the last pass self-heals when the
 // video box no longer matches the viewport. fitLog (last 40) is exposed for verify.js. Kill switch: repcam.fitOff=1.
 const FIT_CFG = { enabled: LS.getItem('repcam.fitOff') !== '1', delaysMs: [0, 250, 1000], heal: LS.getItem('repcam.fitHeal') !== 'off' };
+// v8.57 black frame (Rune 6.12 skjermbilde: smalt bilde midt på, svart rundt, etter ut og inn av appen): the sticky re-bind waits for
+// frames (FIT_CFG.waitFrames) and is also requested on track unmute and when a new stream replaces an old one (reacquire).
+// Kill switch: localStorage repcam.fitWait=off (= v8.56 behaviour).
+FIT_CFG.waitFrames = LS.getItem('repcam.fitWait') !== 'off';
 let fitTimers = [], fitRebind = false; const fitLog = [];
 function fitStage(rebind) {
   if (!FIT_CFG.enabled) return;
   try {
     const m = document.querySelector('meta[name=viewport]'); if (m) { const c0 = m.content; m.content = c0 + ',maximum-scale=1'; m.content = c0; }
     const st = $('stage'); if (st) { st.style.display = 'none'; void st.offsetHeight; st.style.display = ''; }
-    const did = !!(rebind && camLive() && v.srcObject === stream);
+    // v8.57: only re-bind once the track delivers frames again (not muted, videoWidth known). On iOS the track is still muted
+    // for 0.2–0.9 s after «show» (camLog 6.12); a <video> recreated then got its WebKit geometry without a frame and kept it.
+    const ready = !FIT_CFG.waitFrames || (!trackMuted() && v.videoWidth > 0);
+    const did = !!(rebind && camLive() && v.srcObject === stream && ready);
     if (did) { if (FIT_CFG.recreate) newVideo(); else { v.srcObject = null; v.srcObject = stream; v.play().catch(() => {}); } fitRebind = false; }
     c.width = 0; // loop() re-sizes the canvas to the (possibly new) stream resolution on the next frame
     fitLog.push({ t: Date.now(), rebind: !!rebind, did, live: camLive() }); if (fitLog.length > 40) fitLog.shift();
@@ -1196,8 +1203,9 @@ async function attach(s) {
   stream?.getTracks().forEach(t => t.stop());
   stream = s; v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('autoplay', '');
   s.getVideoTracks().forEach(t => { t.addEventListener('ended', () => { if (stream === s) camEv('ended'); if (stream === s && document.visibilityState === 'visible') setTimeout(resumeCam, 300); });
-    t.addEventListener('mute', () => { if (stream === s) camEv('mute'); }); t.addEventListener('unmute', () => { if (stream === s) camEv('unmute'); }); });
-  v.srcObject = s; await v.play(); fitStageSoon(false); vidAdv = false; vidFrameAt = performance.now(); watchFrames(v); camEv('attach');
+    t.addEventListener('mute', () => { if (stream === s) camEv('mute'); }); t.addEventListener('unmute', () => { if (stream === s) { camEv('unmute'); if (FIT_CFG.waitFrames) fitStageSoon(true); } }); });
+  const replaced = !!v.srcObject; // v8.57: a re-acquired stream on the old <video> needs the same fresh layer as a resume
+  v.srcObject = s; await v.play(); fitStageSoon(FIT_CFG.waitFrames && replaced); vidAdv = false; vidFrameAt = performance.now(); watchFrames(v); camEv('attach');
   if (cur === 'okt') fbStart();
   [v, c].forEach(el => el.classList.toggle('mirror', facing === 'user'));
 }

@@ -11,8 +11,8 @@ ok(Array.isArray(U.skip) && U.skip.includes('pullups') && U.skip.includes('dips'
 ok(Array.isArray(U.shadowLog) && Array.isArray(R.SLOW_DOWN_CFG.shadowLog), 'shadow-logger finnes');
 ok(R.TYP_AMP_CFG.maxN === 5, 'TYP_AMP bare tidlig i settet (maxN 5)');
 const app = fs.readFileSync('./app.js', 'utf8');
-ok(/const APP_VERSION = '8.56'/.test(app), 'APP_VERSION 8.56');
-ok((fs.readFileSync('./index.html','utf8').match(/\?v=8\.56/g)||[]).length>=12, 'cache-busters ?v=8.56 i index.html');
+const VER = (app.match(/const APP_VERSION = '([\d.]+)'/) || [])[1]; ok(VER && parseFloat(VER) >= 8.56, 'APP_VERSION ≥ 8.56: ' + VER);
+ok((fs.readFileSync('./index.html','utf8').match(new RegExp('\\?v=' + VER.replace('.', '\\.'), 'g'))||[]).length>=12, 'cache-busters ?v=' + VER + ' i index.html');
 for (const [k, c] of Object.entries(RULES)) ok(app.includes(`['${k}', '${c}']`), 'bryter repcam.' + k);
 ok(/m === 'off' \|\| m === 'shadow' \|\| m === 'on'/.test(app), 'bryteren godtar bare off/shadow/on');
 ok(app.includes('v856Log:'), 'shadow-logg i klipp-meta');
