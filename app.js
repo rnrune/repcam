@@ -1196,6 +1196,12 @@ function endTap(btn) {
 }
 function disarmEnd() { clearTimeout(endArmT); endArmT = 0; document.body.classList.remove('endArmed'); $('finish').textContent = L.t('w.finish'); }
 $('finish').onclick = () => endTap($('finish')); $('close').onclick = () => endTap($('close'));
+/* v8.57 scroll hint (Rune 6.12: «en visualisering som viser at det er mulig å scrolle»): a scroller with more content below gets
+   class .more (style.css: soft fade + «▾ mer» pinned at its bottom edge). Sheet, workout panel and set log. Kill switch repcam.scrollHint=off. */
+const SCROLL_HINT = { on: LS.getItem('repcam.scrollHint') !== 'off', sel: ['#sheet', '.wcard', '#log'] };
+function scrollHints() { if (!SCROLL_HINT.on) return; for (const q of SCROLL_HINT.sel) { const el = document.querySelector(q); if (!el) continue;
+  const more = el.offsetWidth > 0 && el.scrollHeight - el.clientHeight - el.scrollTop > 8; if (more !== el.classList.contains('more')) { el.dataset.more = L.t('w.more'); el.classList.toggle('more', more); } } }
+if (SCROLL_HINT.on) { for (const q of SCROLL_HINT.sel) document.querySelector(q)?.addEventListener('scroll', scrollHints, { passive: true }); setInterval(scrollHints, 500); addEventListener('resize', scrollHints); }
 
 async function initModel() {
   ({ PoseLandmarker, FilesetResolver, DrawingUtils } = await import(VISION));
@@ -1391,4 +1397,4 @@ function recWarn(stalled, now) {
   el.textContent = k; el.style.display = k ? 'block' : 'none';
 }
 setInterval(camWatch, 1000);
-window.__repcam = { APP_VERSION, END_CFG, power: POWER_CFG, barOn: () => !!barTr, storeChk: { STORE_CFG, check: storeCheck, state: () => ({ storeLowAt, storeLowMB, storage: fb.storage || null }) }, camHeal: { CAM_HEAL, camWatch, log: () => fb.camLog, state: () => ({ vidAdv, vidFrameAt, stallSince, healTries, recBadSince, skipWhy }) }, plate: { feed: plateFeed, tr: plateTr, on: () => plateOn(), mode: () => window.Plate && Plate.PLATE_MODE.mode, log: () => window.Plate && Plate.PLATE_MODE.log, resetCounters: () => resetCounters() }, fitDiag, video: () => v, maybeAskCam, camAskReady, CAM_ASK_CFG, maybeAskKg, kgDecision, kgFor, KG_SUGGEST_CFG, fitLog, fitPending: () => fitRebind, showToast, hideToast, tempoPendSet: p => { tempoPend = p; }, fbPending, fitStage, FIT_CFG, barTr, fb, fbQueue, fbUpload, store, strava, wake, AWAY_END_MS, counters: () => counters, curEx, saveSet, processFrame, motion, camKeep: { CAM_KEEP, n: () => ({ gum: gumN, motion: motionAskN }) }, camPaused: () => camPaused, currentReps, stopLoop: () => { cancelAnimationFrame(raf); raf = 0; landmarker = null; }, I18n, lang: () => L.lang };
+window.__repcam = { APP_VERSION, END_CFG, scrollHints, power: POWER_CFG, barOn: () => !!barTr, storeChk: { STORE_CFG, check: storeCheck, state: () => ({ storeLowAt, storeLowMB, storage: fb.storage || null }) }, camHeal: { CAM_HEAL, camWatch, log: () => fb.camLog, state: () => ({ vidAdv, vidFrameAt, stallSince, healTries, recBadSince, skipWhy }) }, plate: { feed: plateFeed, tr: plateTr, on: () => plateOn(), mode: () => window.Plate && Plate.PLATE_MODE.mode, log: () => window.Plate && Plate.PLATE_MODE.log, resetCounters: () => resetCounters() }, fitDiag, video: () => v, maybeAskCam, camAskReady, CAM_ASK_CFG, maybeAskKg, kgDecision, kgFor, KG_SUGGEST_CFG, fitLog, fitPending: () => fitRebind, showToast, hideToast, tempoPendSet: p => { tempoPend = p; }, fbPending, fitStage, FIT_CFG, barTr, fb, fbQueue, fbUpload, store, strava, wake, AWAY_END_MS, counters: () => counters, curEx, saveSet, processFrame, motion, camKeep: { CAM_KEEP, n: () => ({ gum: gumN, motion: motionAskN }) }, camPaused: () => camPaused, currentReps, stopLoop: () => { cancelAnimationFrame(raf); raf = 0; landmarker = null; }, I18n, lang: () => L.lang };

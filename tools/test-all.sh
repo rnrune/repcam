@@ -14,6 +14,7 @@ if [ "${1:-}" != "--no-e2e" ]; then
   if out=$(timeout 400 node tests/e2e-teach.js 2>&1); then echo "ok   tests/e2e-teach.js :: $(echo "$out" | grep -c '^PASS') sjekker"; pass=$((pass+1)); else echo "FAIL tests/e2e-teach.js"; echo "$out" | grep -v '^PASS' | tail -8; fail=$((fail+1)); failed+=(tests/e2e-teach.js); fi
   if out=$(timeout 400 node tests/e2e-v856.js 2>&1); then echo "ok   tests/e2e-v856.js :: $(echo "$out" | grep -c '^PASS') sjekker"; pass=$((pass+1)); else echo "FAIL tests/e2e-v856.js"; echo "$out" | grep -v '^PASS' | tail -8; fail=$((fail+1)); failed+=(tests/e2e-v856.js); fi
   if out=$(timeout 400 node tests/e2e-v857.js 2>&1); then echo "ok   tests/e2e-v857.js :: $(echo "$out" | grep -c '^PASS') sjekker"; pass=$((pass+1)); else echo "FAIL tests/e2e-v857.js"; echo "$out" | grep -v '^PASS' | tail -8; fail=$((fail+1)); failed+=(tests/e2e-v857.js); fi
+  if out=$(timeout 400 node tests/e2e-v857b.js 2>&1); then echo "ok   tests/e2e-v857b.js :: $(echo "$out" | grep -c '^PASS') sjekker"; pass=$((pass+1)); else echo "FAIL tests/e2e-v857b.js"; echo "$out" | grep -v '^PASS' | tail -8; fail=$((fail+1)); failed+=(tests/e2e-v857b.js); fi
 fi
 node tools/verify.js gate | tail -1
 echo "== $pass ok, $fail feil, $skip hoppet over (mangler data) ${failed[*]}"

@@ -340,3 +340,8 @@ html.ui857.calmUI body:not(.teach):not(.panelOpen):not(.afterSet) .wcard .btns .
   html.ui857.calmUI.landUI body.teach #exChip{top:calc(env(safe-area-inset-top) + 40px);left:64px;right:calc(var(--sideW) + 24px)}
   html.ui857.calmUI.landUI body.teach #hint{top:auto}
 }
+/* v8.57 rullehint: når noe kan rulles videre, ligger en myk toning og «▾ mer» fast i bunnkanten (app.js scrollHints → .more) */
+html.ui857 .more::after{content:'▾ ' attr(data-more);position:sticky;bottom:-1px;display:block;flex:0 0 auto;height:40px;margin-top:-40px;line-height:52px;text-align:center;font-size:13px;font-weight:800;letter-spacing:.04em;pointer-events:none;z-index:3;color:inherit;
+  background:linear-gradient(to bottom,transparent,var(--moreBg,rgba(16,16,20,.96)) 70%);animation:moreBob 1.6s ease-in-out 2}
+html.ui857 #sheet.more::after{--moreBg:var(--card)}
+@keyframes moreBob{50%{transform:translateY(-4px)}}
