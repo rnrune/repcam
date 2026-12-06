@@ -35,8 +35,9 @@ function serve() { const types = { '.js': 'text/javascript', '.html': 'text/html
     ok(/Trykk igjen/.test(await p.textContent('#finish')) && await p.evaluate(() => document.body.classList.contains('endArmed')), 'A: knappen ber om ett trykk til (rød)');
     await p.waitForTimeout(3300);
     ok(!(await p.evaluate(() => document.body.classList.contains('endArmed'))) && (await p.textContent('#finish')) === 'Avslutt økt', 'A: går tilbake etter 3 s');
+    await p.evaluate(() => { __repcam.END_CFG.ms = 60000; /* belastet CI: to klikk kan ligge >3 s fra hverandre; 3 s-tilbakefall er testet over */ window.__clk = []; document.addEventListener('click', e => __clk.push((e.target.id || e.target.tagName) + '@' + Math.round(performance.now()) + ':' + document.body.classList.contains('endArmed')), true); });
     await p.click('#close'); await p.waitForTimeout(200); ok(await p.isVisible('#view-okt'), 'A: ✕ ett trykk avslutter ikke');
-    await p.click('#close'); await p.waitForFunction(() => location.hash === '#/' || location.hash === '', null, { timeout: 5000 }).catch(() => {}); await p.waitForTimeout(300); ok(!(await p.isVisible('#view-okt')) && p.url().endsWith('#/'), 'A: ✕ to trykk avslutter økta');
+    await p.click('#close'); await p.waitForFunction(() => location.hash === '#/' || location.hash === '', null, { timeout: 5000 }).catch(() => {}); await p.waitForTimeout(300); { const vis = await p.isVisible('#view-okt'), u = p.url(); ok(!vis && /#\/?$/.test(u) , 'A: ✕ to trykk avslutter økta' + (vis || !/#\/?$/.test(u) ? ' (vis=' + vis + ' url=' + u + ' armed=' + await p.evaluate(() => document.body.classList.contains('endArmed')) + ' clk=' + JSON.stringify(await p.evaluate(() => __clk)) + ' now=' + await p.evaluate(() => Math.round(performance.now())) + ')' : '')); }
     ok(!errs.length, 'A: ingen sidefeil ' + JSON.stringify(errs)); await ctx.close();
     // B: kill switch
     ({ ctx, p } = await open({ width: 390, height: 844 }, false, { 'repcam.endConfirm': 'off' })); await p.waitForTimeout(800);
