@@ -56,7 +56,7 @@
   // hips in place: interquartile horizontal hip travel over the set ≤ 0.51 torso on every real set in the eval (median ≈0.25); the two
   // rigging clips are 1.33 and 0.97. A leg set whose hip-travel IQR exceeds iqrMax is not saved (Reps sig check, like 'posture').
   const SLOW_DOWN_CFG = { back: 5, tol: 0.03, minGain: 0.05, mode: 'shadow' /* v8.56: on | shadow | off; repcam.slowDown */, shadowLog: [] };
-  const TYP_AMP_CFG = { mode: 'shadow' /* v8.56: on = lower median of recent amplitudes; repcam.typAmp */ };
+  const TYP_AMP_CFG = { maxN: 5 /* v8.56b: only while ≤ maxN amplitudes are known (start of set) */, mode: 'shadow' /* v8.56: on = lower median of recent amplitudes; repcam.typAmp */ };
   const UPRIGHT_EDGE_CFG = { minDeg: 10, leadDeg: 20, softDeg: 6, gapRatio: 1.5, frac: 0, flip: 120, minReps: 3, bigDeg: 25, hardGap: 1.3 /* v8.56b: 10–25° more upright needs a gap ≥1.3× median as well */, maxMad: 8 /* skip when the other reps' tilt MAD > 8° */, skip: ['pullups', 'dips'] /* hanging/support: torso vertical throughout, tilt says nothing */, mode: 'shadow' /* v8.56: on | shadow | off; kill switch repcam.uprightEdge */, shadowLog: [] };
   const LEG_TRAVEL_CFG = { ex: ['knebøy', 'bulgarsk', 'halvmark'], iqrMax: 0.8, mode: 'on' /* on | shadow | off */, shadowLog: [] };
   const HIP_FOLLOW_CFG = { ratio: 0.6, minVis: 0.6, mode: 'on' /* on | shadow | off */, shadowLog: [] };
@@ -137,7 +137,7 @@
     const repSy = new Map(), repTilt = new Map(); // v8.39: mean torso tilt per counted rep // v8.38: shoulder travel per counted rep (rep time → range, body-scale units)
     function reset() { repSy.clear(); repTilt.clear(); bendT = null; ended = false; tents = []; rejected = 0; qa = null; s = null; lastT = null; ref = 0; refBuf = []; state = 'top'; top = []; hist = []; lo = null; tDown = 0; reps = 0; amps = []; shBuf = []; lastRepT = null; lastGood = null; repTimes = []; repAmps = []; raw3 = []; pend = null; s0T = null; topPose = []; }
     reset();
-    const typAmp = () => { if (!amps.length) return null; const a = [...amps].sort((x, y) => x - y); return a[TYP_AMP_CFG.mode === 'on' && reps > 0 ? (a.length - 1) >> 1 : Math.floor(a.length / 2)]; }; // v8.56 TYP_AMP_CFG: lower median (one big setup excursion among few amplitudes must not set the bar)
+    const typAmp = () => { if (!amps.length) return null; const a = [...amps].sort((x, y) => x - y); return a[TYP_AMP_CFG.mode === 'on' && reps > 0 && a.length <= (TYP_AMP_CFG.maxN ?? Infinity) ? (a.length - 1) >> 1 : Math.floor(a.length / 2)]; }; // v8.56 TYP_AMP_CFG: lower median (one big setup excursion among few amplitudes must not set the bar)
     const hiNow = () => top.length ? Math.max(...top.map(p => p[1])) : s;
     // STRICT mode (default): a candidate rep must (a) come from a clean window — key landmarks visible and inside the frame,
     // the body not travelling across the frame, the exercise posture held — and (b) the FIRST rep of a set is only
