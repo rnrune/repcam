@@ -102,7 +102,7 @@ async function run(b, URL0, teach) {
     await p.click('#teachGo'); await p.click('#teachStart'); await p.waitForTimeout(6000); // a running set long enough to pass a pause-length chunk, below the set cap
     ok(await p.evaluate(() => document.body.classList.contains('teachSet')), 'B: sett 5 pågår');
     // end the workout in the middle of set 5 -> last chunk saved, set closed as sessionEnd
-    await p.click('#finish'); await p.waitForTimeout(800);
+    await p.click('#finish'); await p.click('#finish'); /* v8.57: to trykk */ await p.waitForTimeout(800);
     const done = await p.waitForFunction(async () => { await __repcam.fbUpload(true); const s = await __repcam.fbQueue().stats(); const f = __repcam.fb; return s.pending === 0 && !Object.keys(f.cutting).length && s.uploaded >= f.teachTS.idx ? { ...s, chunks: f.teachTS.idx } : false; }, null, { timeout: 90000, polling: 1500 }).then(h => h.jsonValue()).catch(() => null);
     const diag = done ? '' : JSON.stringify(await p.evaluate(async () => ({ st: await __repcam.fbQueue().stats(), cutting: Object.keys(__repcam.fb.cutting), idx: __repcam.fb.teachTS.idx, skips: localStorage.getItem('repcam.fb.skips'), cam: (__repcam.fb.camLog || []).filter(e => /Skip|rec/i.test(JSON.stringify(e))).slice(-8) })));
     ok(!!done, 'B: alle biter (klipp + strekdata + etikett) lastet opp via køen ' + JSON.stringify(done) + diag);

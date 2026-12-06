@@ -285,3 +285,26 @@ body.teachSet #teachDone{min-height:72px;font-size:21px}
 .expick details.exgroup[open] summary::after{content:'▴'}
 .expick details.exgroup .exgrid{margin:0;padding:0 8px 8px}
 .expick .exgrid button{font-size:15px}
+
+/* v8.57 ryddigere filmeskjerm (Rune 6.12 20:46: «fremstår fortsatt litt rotete», «vanskelig å avslutte økta»). html.ui857,
+   kill switch localStorage repcam.ui857=off. Stående: i læremodus står øvelse og varsel øverst (ringen er skjult), panelet er
+   tettere, «Start sett»/«Ferdig» er størst, «Avslutt økt» er stille men alltid synlig og krever to trykk (body.endArmed = rød). */
+html.ui857 body.endArmed #finish{background:#d6336c;border-color:#d6336c;color:#fff}
+html.ui857 body.endArmed #close{background:#d6336c;color:#fff}
+html.ui857.calmUI body.teach #exChip{top:calc(env(safe-area-inset-top) + 58px);left:64px;right:64px;width:auto;padding:2px 8px}
+html.ui857.calmUI body.teach #exChip b{font-size:clamp(18px,5vw,24px)}
+html.ui857.calmUI body.teach #hint{top:calc(env(safe-area-inset-top) + 100px);font-size:14px;padding:4px 12px}
+html.ui857 .teachbar{margin:0 0 8px;padding:0 0 8px}
+html.ui857 .teachbar .teachInfo{margin-bottom:8px}
+html.ui857 .teachbar #teachStart,html.ui857 .teachbar #teachDone{flex:2 1 0;min-height:68px;font-size:20px}
+html.ui857 .teachbar #teachNext{flex:1 1 0;min-height:68px;font-size:16px}
+html.ui857.calmUI .wcard .btns{gap:8px}
+html.ui857.calmUI .wcard .btns .ghost{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;min-width:0;padding-left:6px;padding-right:6px}
+html.ui857.calmUI #confirm,html.ui857.calmUI #finish{flex:1 1 0}
+html.ui857.calmUI #finish{opacity:.92}
+html.ui857.calmUI body.endArmed #finish{opacity:1;flex:2 1 0}
+html.ui857.calmUI body.teach .wcard .btns .ghost{min-height:46px}
+html.ui857.calmUI body:not(.teach):not(.panelOpen):not(.afterSet) .wcard{flex-wrap:nowrap}
+html.ui857.calmUI body:not(.teach):not(.panelOpen):not(.afterSet) .wcard>.row{flex:0 0 0;width:0}
+html.ui857.calmUI body:not(.teach):not(.panelOpen):not(.afterSet) #camBtn{min-width:46px;padding:6px}
+html.ui857.calmUI body:not(.teach):not(.panelOpen):not(.afterSet) .wcard .btns .ghost{font-size:14px}

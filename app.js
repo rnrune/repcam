@@ -87,6 +87,9 @@ const restGate = Rest.createRestGate(); // v8.15 (rest.js, REST_CFG)
 if (LS.getItem('repcam.landUI') !== 'off') document.documentElement.classList.add('landUI');
 /* v8.49 full camera frame (style.css html.fullFrame: object-fit contain for video + pose canvas): kill switch localStorage repcam.fullFrame=off */
 if (LS.getItem('repcam.fullFrame') !== 'off') document.documentElement.classList.add('fullFrame');
+/* v8.57 tidier recording screen (style.css html.ui857: teach info at the top, bigger main button, quiet protected «Avslutt økt»,
+   landscape side column, scroll hints). Kill switch: localStorage repcam.ui857=off = v8.56 layout. */
+if (LS.getItem('repcam.ui857') !== 'off') document.documentElement.classList.add('ui857');
 /* v8.52 calm recording screen (style.css html.calmUI): kill switch localStorage repcam.calmUI=off. Skeleton: repcam.skel=on */
 if (LS.getItem('repcam.calmUI') !== 'off') document.documentElement.classList.add('calmUI');
 if (LS.getItem('repcam.skel') === 'on') document.documentElement.classList.add('skelOn');
@@ -1166,6 +1169,7 @@ document.addEventListener('visibilitychange', () => document.visibilityState ===
 addEventListener('pagehide', onHide);
 addEventListener('pageshow', e => { if (e.persisted) onShow(); });
 function leaveWorkout() {
+  disarmEnd(); // v8.57
   let pEnd = null; finishPending(); if (teachOn() && fb.rec) { teachSession(); if (TS.state === 'set') { const st = TS.sets[TS.sets.length - 1]; st.end = Math.round(tNow()); teachEv('setEnd', { set: st.n, why: 'sessionEnd' }); TS.state = 'pause'; } teachEv('sessionEnd'); pEnd = teachChunk('end'); } try { LS.removeItem(TEACH_TS); } catch (e) {}
   hideToast(); clearInterval(tick); cancelAnimationFrame(raf); raf = 0; wake.off(); fbStop();
   { const st = stream, stopTracks = () => st?.getTracks().forEach(t => t.stop()); if (pEnd) pEnd.catch(() => {}).finally(stopTracks); else stopTracks(); } /* v8.53: the last teach chunk is flushed before the camera stops (else its blob could be empty) */ stream = null; v.srcObject = null;
@@ -1179,7 +1183,19 @@ function showSummary(s, idle) {
   <button class="grad" id="sumOk">${L.t('sum.done')}</button>`);
   $('sumOk').onclick = closeSheet;
 }
-$('finish').onclick = $('close').onclick = $('back').onclick = () => { location.hash = '#/'; };
+$('back').onclick = () => { location.hash = '#/'; };
+/* v8.57 «Avslutt økt» (Rune 6.12: «vanskelig å avslutte økta av og til»): always in the bottom bar, no scrolling, but protected
+   against a stray tap: the first tap arms it (red, «Trykk igjen for å avslutte», ENDCONF_MS), the second ends the workout.
+   ✕ at the top does the same (it used to end the workout on a single tap). Kill switch: localStorage repcam.endConfirm=off. */
+const END_CFG = { confirm: LS.getItem('repcam.endConfirm') !== 'off', ms: 3000 };
+let endArmT = 0;
+function endTap(btn) {
+  if (!END_CFG.confirm || cur !== 'okt' || document.body.classList.contains('endArmed')) { disarmEnd(); location.hash = '#/'; return; }
+  document.body.classList.add('endArmed'); $('finish').textContent = L.t('w.finishSure'); btn.blur?.();
+  clearTimeout(endArmT); endArmT = setTimeout(disarmEnd, END_CFG.ms);
+}
+function disarmEnd() { clearTimeout(endArmT); endArmT = 0; document.body.classList.remove('endArmed'); $('finish').textContent = L.t('w.finish'); }
+$('finish').onclick = () => endTap($('finish')); $('close').onclick = () => endTap($('close'));
 
 async function initModel() {
   ({ PoseLandmarker, FilesetResolver, DrawingUtils } = await import(VISION));
@@ -1375,4 +1391,4 @@ function recWarn(stalled, now) {
   el.textContent = k; el.style.display = k ? 'block' : 'none';
 }
 setInterval(camWatch, 1000);
-window.__repcam = { APP_VERSION, power: POWER_CFG, barOn: () => !!barTr, storeChk: { STORE_CFG, check: storeCheck, state: () => ({ storeLowAt, storeLowMB, storage: fb.storage || null }) }, camHeal: { CAM_HEAL, camWatch, log: () => fb.camLog, state: () => ({ vidAdv, vidFrameAt, stallSince, healTries, recBadSince, skipWhy }) }, plate: { feed: plateFeed, tr: plateTr, on: () => plateOn(), mode: () => window.Plate && Plate.PLATE_MODE.mode, log: () => window.Plate && Plate.PLATE_MODE.log, resetCounters: () => resetCounters() }, fitDiag, video: () => v, maybeAskCam, camAskReady, CAM_ASK_CFG, maybeAskKg, kgDecision, kgFor, KG_SUGGEST_CFG, fitLog, fitPending: () => fitRebind, showToast, hideToast, tempoPendSet: p => { tempoPend = p; }, fbPending, fitStage, FIT_CFG, barTr, fb, fbQueue, fbUpload, store, strava, wake, AWAY_END_MS, counters: () => counters, curEx, saveSet, processFrame, motion, camKeep: { CAM_KEEP, n: () => ({ gum: gumN, motion: motionAskN }) }, camPaused: () => camPaused, currentReps, stopLoop: () => { cancelAnimationFrame(raf); raf = 0; landmarker = null; }, I18n, lang: () => L.lang };
+window.__repcam = { APP_VERSION, END_CFG, power: POWER_CFG, barOn: () => !!barTr, storeChk: { STORE_CFG, check: storeCheck, state: () => ({ storeLowAt, storeLowMB, storage: fb.storage || null }) }, camHeal: { CAM_HEAL, camWatch, log: () => fb.camLog, state: () => ({ vidAdv, vidFrameAt, stallSince, healTries, recBadSince, skipWhy }) }, plate: { feed: plateFeed, tr: plateTr, on: () => plateOn(), mode: () => window.Plate && Plate.PLATE_MODE.mode, log: () => window.Plate && Plate.PLATE_MODE.log, resetCounters: () => resetCounters() }, fitDiag, video: () => v, maybeAskCam, camAskReady, CAM_ASK_CFG, maybeAskKg, kgDecision, kgFor, KG_SUGGEST_CFG, fitLog, fitPending: () => fitRebind, showToast, hideToast, tempoPendSet: p => { tempoPend = p; }, fbPending, fitStage, FIT_CFG, barTr, fb, fbQueue, fbUpload, store, strava, wake, AWAY_END_MS, counters: () => counters, curEx, saveSet, processFrame, motion, camKeep: { CAM_KEEP, n: () => ({ gum: gumN, motion: motionAskN }) }, camPaused: () => camPaused, currentReps, stopLoop: () => { cancelAnimationFrame(raf); raf = 0; landmarker = null; }, I18n, lang: () => L.lang };

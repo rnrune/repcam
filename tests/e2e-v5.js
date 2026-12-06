@@ -89,7 +89,7 @@ async function start(p) { await p.goto(URL); await p.waitForSelector('#view-home
   const vid = await p.evaluate(() => { const v = document.querySelector('video[src*="nosleep"]'); return v && { loop: v.loop, muted: v.muted, inline: v.hasAttribute('playsinline'), playing: !v.paused }; });
   ok(vid && vid.loop && vid.muted && vid.inline && vid.playing, 'no wakeLock → NoSleep video fallback playing');
   ok(await p.evaluate(() => window.__repcam.wake.mode()) === 'video', 'wake mode = video');
-  await p.click('#finish'); await p.waitForTimeout(400);
+  await p.click('#finish'); await p.click('#finish'); /* v8.57: to trykk */ await p.waitForTimeout(400);
   ok(await p.evaluate(() => document.querySelector('video[src*="nosleep"]').paused), 'fallback stops when workout ends');
   await p.context().close();
 
@@ -110,7 +110,7 @@ async function start(p) { await p.goto(URL); await p.waitForSelector('#view-home
   });
   await start(p);
   await p.waitForSelector('#toast.on', { timeout: 120000 });
-  await p.click('#finish'); await p.waitForTimeout(2500);
+  await p.click('#finish'); await p.click('#finish'); /* v8.57: to trykk */ await p.waitForTimeout(2500);
   const put = calls.find(c => c.m === 'PUT');
   ok(put && /\/activities\/22$/.test(put.u) && JSON.parse(put.body).description.startsWith('Bra økt\n\n— Newrun Lift —\n'), 'Strava: description written to overlapping WeightTraining activity, user text kept');
   ok(!calls.some(c => c.m === 'PUT' && /\/11$/.test(c.u)), 'Strava: never wrote to the non-overlapping run');

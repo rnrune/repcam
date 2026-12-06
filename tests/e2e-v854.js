@@ -80,7 +80,7 @@ function serve() { const types = { '.js': 'text/javascript', '.html': 'text/html
     await p.click('#teachDone'); await p.waitForSelector('#sheet.on #tcOk'); await p.click('#tcOk'); await p.waitForTimeout(300);
     const keys = await p.evaluate(() => __repcam.fb.teachTS.chunks.map(c => c.key));
     ok(keys.length > 5 && new Set(keys).size === keys.length && new Set(keys.map(k => k.split('-').pop())).size >= 3, 'segmentnøkler unike over 2 omlastinger (sidedel: ' + [...new Set(keys.map(k => k.split('-').pop()))].join(',') + ')');
-    await p.click('#finish'); await p.waitForTimeout(800);
+    await p.click('#finish'); await p.click('#finish'); /* v8.57: to trykk */ await p.waitForTimeout(800);
     // IndexedDB: uploaded records keep no heavy meta; an old fat record (before v8.54) is slimmed by compact() with a cursor
     const idb = await p.evaluate(async () => { const q = __repcam.fbQueue(); for (let i = 0; i < 40; i++) { await __repcam.fbUpload(true); if ((await q.stats()).pending === 0) break; await new Promise(r => setTimeout(r, 1000)); }
       const kv = Feedback.idbKV(); await kv.put({ id: 'oldfat', setTs: 'x', clipDone: true, metaDone: true, labelDirty: false, blob: null, meta: { pred: {}, landmarks: { frames: Array.from({ length: 3000 }, () => Array(100).fill(0.5)) } }, created: 0 });

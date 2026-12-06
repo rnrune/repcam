@@ -97,7 +97,7 @@ async function workout(p, tag, expectEx, minReps) {
   await p.waitForFunction(n => JSON.parse(localStorage.getItem('repcam.sets')).length > n, n0 + 1, { timeout: 120000 });
   const next = await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('repcam.sets')); return s[s.length - 1]; });
   ok(next.kg === 75 && next.exercise === 'knebøy' && next.reps >= 2, 'en-squat: next set is separate and carries the new weight (' + next.reps + ' × ' + next.kg + ')');
-  await p.click('#finish'); await p.waitForSelector('#sheet.on'); await p.waitForTimeout(500);
+  await p.click('#finish'); await p.click('#finish'); /* v8.57: to trykk */ await p.waitForSelector('#sheet.on'); await p.waitForTimeout(500);
   ok((await p.textContent('#sheet')).includes('Great job'), 'en: summary sheet');
   await p.screenshot({ path: SH + 'en-squat-4-summary.png' });
   await p.context().close(); await b.close();
@@ -121,7 +121,7 @@ async function workout(p, tag, expectEx, minReps) {
   await p.$eval('.exgrid button[data-ex="dips"]', b => b.click()); await p.waitForTimeout(300);
   ok((await p.textContent('#exName')) === 'Dips', 'de: manual exercise override');
   await p.click('#plus'); ok((await p.textContent('#kg')).includes('2,5 kg'), 'de: +2.5 kg for dips (from bodyweight)');
-  await p.click('#finish'); await p.waitForTimeout(400);
+  await p.click('#finish'); await p.click('#finish'); /* v8.57: to trykk */ await p.waitForTimeout(400);
   await p.context().close();
 
   // ---------- onboarding: fresh install, German phone → auto German, then language switch in Profile
