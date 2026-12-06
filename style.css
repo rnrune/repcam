@@ -308,3 +308,35 @@ html.ui857.calmUI body:not(.teach):not(.panelOpen):not(.afterSet) .wcard{flex-wr
 html.ui857.calmUI body:not(.teach):not(.panelOpen):not(.afterSet) .wcard>.row{flex:0 0 0;width:0}
 html.ui857.calmUI body:not(.teach):not(.panelOpen):not(.afterSet) #camBtn{min-width:46px;padding:6px}
 html.ui857.calmUI body:not(.teach):not(.panelOpen):not(.afterSet) .wcard .btns .ghost{font-size:14px}
+/* v8.57 liggende: panelet er en fast kolonne til høyre (alltid, ikke bare med «Sett ▾» åpen), bildet og alt som hører til
+   bildet (ring, øvelse, kg, varsel, spørsmål) ligger i feltet til venstre, så ingenting legger seg oppå hverandre. Video og
+   lerret krympes til venstre felt (samme contain-forhold → skjelettet blir på kroppen). */
+@media (orientation: landscape) and (max-height: 500px) {
+  html.ui857.calmUI.landUI{--sideW:min(300px,38vw);--leftC:calc((100% - var(--sideW) - 12px) / 2)}
+  html.ui857.calmUI.landUI #view-okt #stage video,html.ui857.calmUI.landUI #view-okt #stage canvas{left:0;right:auto;width:calc(100% - var(--sideW) - 12px)}
+  html.ui857.calmUI.landUI .wcard,html.ui857.calmUI.landUI body.panelOpen .wcard,html.ui857.calmUI.landUI body.afterSet .wcard{
+    left:auto;right:calc(env(safe-area-inset-right) + 8px);top:calc(env(safe-area-inset-top) + 8px);bottom:calc(env(safe-area-inset-bottom) + 8px);
+    width:var(--sideW);max-height:none;margin:0;padding:10px;display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:8px;overflow:auto;border-radius:20px}
+  html.ui857.calmUI.landUI .wcard>.row{flex:0 0 auto;height:0}
+  html.ui857.calmUI.landUI .teachbar{margin:0;padding:0 0 8px}
+  html.ui857.calmUI.landUI .teachbar .teachBtns{flex-direction:column;gap:8px}
+  html.ui857.calmUI.landUI .teachbar #teachStart,html.ui857.calmUI.landUI .teachbar #teachDone{min-height:min(96px,26vh);font-size:21px}
+  html.ui857.calmUI.landUI .teachbar #teachNext{min-height:48px}
+  html.ui857.calmUI.landUI #camBtn{order:1;width:100%;flex:0 0 auto}
+  html.ui857.calmUI.landUI .wcard .btns{order:2;margin-top:auto;width:100%;flex:0 0 auto}
+  html.ui857.calmUI.landUI #log{order:3}
+  html.ui857.calmUI.landUI body.panelOpen .wcard .btns,html.ui857.calmUI.landUI body.afterSet .wcard .btns{margin-top:0}
+  html.ui857.calmUI.landUI #close{left:calc(env(safe-area-inset-left) + 10px)}
+  html.ui857.calmUI.landUI #flip,html.ui857.calmUI.landUI #skelBtn{right:calc(var(--sideW) + 22px)}
+  html.ui857.calmUI.landUI #skelBtn{top:calc(env(safe-area-inset-top) + 62px)}
+  html.ui857.calmUI.landUI #exChip #elapsed{left:var(--leftC)}
+  html.ui857.calmUI.landUI #ringwrap{left:var(--leftC)}
+  html.ui857.calmUI.landUI #exChip{right:calc(var(--sideW) + 12px)}
+  html.ui857.calmUI.landUI .wcard .kg{left:var(--leftC)}
+  html.ui857.calmUI.landUI #hint{left:var(--leftC);bottom:calc(env(safe-area-inset-bottom) + 14px)}
+  html.ui857.calmUI.landUI .toast,html.ui857.calmUI.landUI body.panelOpen .toast,html.ui857.calmUI.landUI body.afterSet .toast{left:12px;right:calc(var(--sideW) + 24px);bottom:calc(env(safe-area-inset-bottom) + 56px);max-width:none}
+  html.ui857.calmUI.landUI .camask{left:64px;right:calc(var(--sideW) + 24px);max-width:none}
+  html.ui857.calmUI.landUI #recWarn{left:var(--leftC);right:auto;max-width:calc(100% - var(--sideW) - 40px)}
+  html.ui857.calmUI.landUI body.teach #exChip{top:calc(env(safe-area-inset-top) + 40px);left:64px;right:calc(var(--sideW) + 24px)}
+  html.ui857.calmUI.landUI body.teach #hint{top:auto}
+}

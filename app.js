@@ -1151,7 +1151,7 @@ function settle(t0) {
 }
 function unpin() { const st = $('stage'); ['width', 'height', 'left', 'top', 'right', 'bottom'].forEach(k => st.style[k] = ''); }
 const unpinIdle = () => { if (!settleT) unpin(); }; window.visualViewport?.addEventListener('resize', unpinIdle); addEventListener('orientationchange', unpinIdle);
-const fitOff = () => { const b = v.getBoundingClientRect(); return Math.abs(b.width - innerWidth) > 2 || Math.abs(b.height - innerHeight) > 2; };
+const fitOff = () => { const b = v.getBoundingClientRect(), st = $('stage').getBoundingClientRect(), inset = Math.max(0, st.width - (parseFloat(getComputedStyle(v).width) || st.width)); return Math.abs(b.width - (innerWidth - inset)) > 2 || Math.abs(b.height - innerHeight) > 2; }; // v8.57: the landscape side column insets the video on purpose
 function fitStageSoon(rebind) {
   if (rebind) fitRebind = true; fitTimers.forEach(clearTimeout); const n = FIT_CFG.delaysMs.length;
   fitTimers = FIT_CFG.delaysMs.map((d, i) => setTimeout(() => { if (FIT_CFG.heal && i === n - 1 && cur === 'okt' && fitOff()) fitRebind = true; fitStage(fitRebind); }, d));
