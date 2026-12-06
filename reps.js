@@ -55,6 +55,7 @@
   // v8.47 rigging with the legs (mw3un16x 'bulgarsk 4', mw14lzxg 'halvmark 4': walking between stations). Squat/split squat/RDL sets keep the
   // hips in place: interquartile horizontal hip travel over the set ≤ 0.51 torso on every real set in the eval (median ≈0.25); the two
   // rigging clips are 1.33 and 0.97. A leg set whose hip-travel IQR exceeds iqrMax is not saved (Reps sig check, like 'posture').
+  const UPRIGHT_EDGE_CFG = { minDeg: 10, leadDeg: 20, frac: 0, flip: 120, minReps: 3, mode: 'shadow' /* v8.56: on | shadow | off; kill switch repcam.uprightEdge */, shadowLog: [] };
   const LEG_TRAVEL_CFG = { ex: ['knebøy', 'bulgarsk', 'halvmark'], iqrMax: 0.8, mode: 'on' /* on | shadow | off */, shadowLog: [] };
   const HIP_FOLLOW_CFG = { ratio: 0.6, minVis: 0.6, mode: 'on' /* on | shadow | off */, shadowLog: [] };
   const RDL_TAIL_CFG = { ratio: 2.5, gap: 1.4, minReps: 4, mode: 'on' /* on | shadow | off */, shadowLog: [] };
@@ -373,6 +374,15 @@
         const gm = g.length ? g[(g.length - 1) >> 1] : Infinity, hit = repAmps[L] >= T.ratio * a && repTimes[L] - repTimes[L - 1] >= T.gap * gm;
         if (hit && T.mode === 'shadow') { if (T.shadowLog.length < 50) T.shadowLog.push({ ex: exId, t: +repTimes[L].toFixed(1), amp: +repAmps[L].toFixed(2), med: +a.toFixed(2) }); }
         else if (hit) { reps--; repTimes.pop(); repAmps.pop(); } }
+      // v8.56 UPRIGHT_EDGE_CFG (Rune 6.12 teach data): an edge 'rep' done with the torso clearly MORE UPRIGHT than the rest of the set
+      // (sitting up off the bench, standing up after rows/V-sits) or with a flipped pose is getting in/out of the exercise, not a rep.
+      // Generalises the row-only tailTilt to every exercise and both edges, relative to the set's own median tilt.
+      { const U = UPRIGHT_EDGE_CFG; if (U.mode !== 'off') for (let it = 0; it < 6 && reps > U.minReps; it++) {
+        const tl = repTimes.map(x => repTilt.get(x) ?? NaN), hit = i => { const o = tl.filter((v, j) => j !== i && isFinite(v)).sort((x, y) => x - y); if (o.length < U.minReps || !isFinite(tl[i])) return false;
+          const mo = o[(o.length - 1) >> 1]; return tl[i] < mo - Math.max(i ? U.minDeg : U.leadDeg, U.frac * mo) || (tl[i] > U.flip && mo < U.flip - 30); };
+        const i = hit(reps - 1) ? reps - 1 : hit(0) ? 0 : -1; if (i < 0) break;
+        if (U.mode === 'shadow') { if (U.shadowLog.length < 50) U.shadowLog.push({ ex: exId, t: +repTimes[i].toFixed(1), tilt: Math.round(tl[i]) }); break; }
+        reps--; repTimes.splice(i, 1); repAmps.splice(i, 1); } }
       return reps;
     }
     function out(tracking) { return { reps, state, signal: s, tracking, progress: progress(), pending: !!pend }; }
@@ -381,7 +391,7 @@
     let heldLock = false;
     function forget(allAmps) { heldLock = false; repSy.clear(); repTilt.clear(); if (def.forgetAmps || allAmps) amps = []; reps = 0; repTimes = []; repAmps = []; lastRepT = null; }
     return { update, progress, flush, reset, forget,
-      get reps() { return reps; }, get tentative() { return tents.length; }, get rejected() { return rejected; }, get lastRepT() { return lastRepT; }, get repTimes() { return repTimes; }, get repAmps() { return repAmps; }, get heldLock() { return heldLock; }, set heldLock(v) { heldLock = !!v; }, def };
+      get reps() { return reps; }, get tentative() { return tents.length; }, get rejected() { return rejected; }, get lastRepT() { return lastRepT; }, get repTimes() { return repTimes; }, get repAmps() { return repAmps; }, get repInfo() { return repTimes.map((t, i) => ({ t, amp: repAmps[i], tilt: repTilt.get(t), sy: repSy.get(t) })); }, /* v8.56 diag */ get heldLock() { return heldLock; }, set heldLock(v) { heldLock = !!v; }, def };
   }
 
   // Best-effort exercise recognition from a sliding window of pose features.
@@ -791,6 +801,6 @@
     if (rowLike && R0.from.includes(ex)) return 'roing';
     return ex;
   }
-  const api = { SAVE_KEEP_CFG, RELOCK_TIE_CFG, LEG_TRAVEL_CFG, HIP_FOLLOW_CFG, AUTO_RESET_CFG, SIG_CFG, createSigTracker, RELOCK_CFG, SPLIT_CFG, BULG_COUNT_CFG, AMP_DUR_CFG, RDL_TAIL_CFG, MIN_SET, minSet, CUT_SAVE_CFG, readySets, PAUSE_END_CFG, pauseReady, SHORT_JUNK_CFG, isShortJunk, EX_FIX_CFG, fixWin, fixExercise, FILTER_CFG, TEMPO_CFG, tempoSlow, angle, geom, EX, IDS, relock, plausibleSet, createCounter, createCameraGate, createRecognizer, createPicker, createAngleCounter };
+  const api = { UPRIGHT_EDGE_CFG, SAVE_KEEP_CFG, RELOCK_TIE_CFG, LEG_TRAVEL_CFG, HIP_FOLLOW_CFG, AUTO_RESET_CFG, SIG_CFG, createSigTracker, RELOCK_CFG, SPLIT_CFG, BULG_COUNT_CFG, AMP_DUR_CFG, RDL_TAIL_CFG, MIN_SET, minSet, CUT_SAVE_CFG, readySets, PAUSE_END_CFG, pauseReady, SHORT_JUNK_CFG, isShortJunk, EX_FIX_CFG, fixWin, fixExercise, FILTER_CFG, TEMPO_CFG, tempoSlow, angle, geom, EX, IDS, relock, plausibleSet, createCounter, createCameraGate, createRecognizer, createPicker, createAngleCounter };
   if (typeof module !== 'undefined') module.exports = api; else root.Reps = api;
 })(this);
