@@ -17,7 +17,7 @@ const IDLE_END_MS = +(LS.getItem('repcam.idleEndMs') || 10 * 60e3); // on screen
 // for AWAY_END_MS (default 30 min), measured from the last rep, and the app was away (background or closed).
 const AWAY_END_MS = +(LS.getItem('repcam.awayEndMs') || 30 * 60e3);
 const wake = Wake.createWake();
-const APP_VERSION = '8.57';
+const APP_VERSION = '8.58';
 let lastVW = 0, lastVH = 0; // v8.34: last non-zero camera size (aspect + clip meta)
 /* v8.31 dips kill switch: localStorage repcam.dipsFix = off (both off) | shadow (dismount check logs only) */
 { const m = localStorage.getItem('repcam.dipsFix'); if (m === 'off') { Reps.EX.dips.ampIdle = null; Reps.EX.dips.tailTop = null; } else if (m === 'shadow') Reps.EX.dips.tailTop.mode = 'shadow'; }
@@ -50,7 +50,7 @@ if (localStorage.getItem('repcam.vsitIdle') === 'off' && Reps.EX.vsitup) Reps.EX
 /* v8.51b: plate is not authoritative unless the pose counter also has a press — repcam.platePerson = off | shadow | on */
 { const m = localStorage.getItem('repcam.platePerson'); if (window.Plate && Plate.PLATE_PERSON_CFG && (m === 'off' || m === 'shadow' || m === 'on')) Plate.PLATE_PERSON_CFG.mode = m; }
 /* v8.56: telling-regler fra læremodus 1.12 + 6.12 — hver har repcam.<navn> = off | shadow | on (standard shadow: bare logg i klipp-meta v856Log) */
-{ for (const [k, c] of [['uprightEdge', 'UPRIGHT_EDGE_CFG'], ['slowDown', 'SLOW_DOWN_CFG'], ['typAmp', 'TYP_AMP_CFG']]) { const m = localStorage.getItem('repcam.' + k); if (Reps[c] && (m === 'off' || m === 'shadow' || m === 'on')) Reps[c].mode = m; } }
+{ for (const [k, c] of [['uprightEdge', 'UPRIGHT_EDGE_CFG'], ['slowDown', 'SLOW_DOWN_CFG'], ['typAmp', 'TYP_AMP_CFG'], ['rhythmLock', 'RHYTHM_LOCK_CFG'] /* v8.58 */]) { const m = localStorage.getItem('repcam.' + k); if (Reps[c] && (m === 'off' || m === 'shadow' || m === 'on')) Reps[c].mode = m; } }
 /* v8.52a: end the current set after a long pause / station change — repcam.pauseEnd = off | shadow | on */
 { const m = localStorage.getItem('repcam.pauseEnd'); if (Reps.PAUSE_END_CFG && (m === 'off' || m === 'shadow' || m === 'on')) Reps.PAUSE_END_CFG.mode = m; }
 /* v8.52b: drop auto 2-rep knebøy/halvmark (walk/setup) — repcam.shortJunk = off | shadow | on */
@@ -388,7 +388,7 @@ async function fbCut1(pred, setTs, label, tCut) {
   const meta = { id, app: APP_VERSION, created: new Date().toISOString(), setTs, pred, manualEx: !!manualEx, teach: teachOn() && String(setTs).startsWith('tc-') ? { on: true, sel: teachSel(), ...teachChunkInfo(seg.t0, tCut ?? seg.t1, setTs, +((String(setTs).match(/-(\d{4})(?:-[a-z0-9]+)?$/) || [])[1] || 0)) } : null, /* v8.53: session id, chunk number, set/pause intervals, markers, shadow */
     power: { ...POWER_CFG.log, bar: POWER_CFG.bar, draw: POWER_CFG.draw.mode, dom: POWER_CFG.dom, idle: POWER_CFG.idle.mode, dupMode: POWER_CFG.dup.mode }, /* v8.48; v8.49: dupMode (was `dup`, which overwrote the duplicate count) */ storage: fb.storage || null, /* v8.49 */
     camLog: (fb.camLog || []).slice(-40), skips: (() => { try { const a = JSON.parse(LS.getItem('repcam.fb.skips') || '[]'); LS.removeItem('repcam.fb.skips'); return a.length ? a : null; } catch { return null; } })(), /* v8.46 */
-    v856Log: (() => { const o = {}; for (const c of ['UPRIGHT_EDGE_CFG', 'SLOW_DOWN_CFG', 'TYP_AMP_CFG']) { const C = Reps[c]; if (!C) continue; const L = C.shadowLog && C.shadowLog.length ? C.shadowLog.splice(0) : null; o[c] = L ? { mode: C.mode, log: L } : { mode: C.mode }; } return o; })(), /* v8.56: shadow-logg for de nye telle-reglene (tømmes per klipp) */
+    v856Log: (() => { const o = {}; for (const c of ['UPRIGHT_EDGE_CFG', 'SLOW_DOWN_CFG', 'TYP_AMP_CFG', 'RHYTHM_LOCK_CFG']) { const C = Reps[c]; if (!C) continue; const L = C.shadowLog && C.shadowLog.length ? C.shadowLog.splice(0) : null; o[c] = L ? { mode: C.mode, log: L } : { mode: C.mode }; } return o; })(), /* v8.56: shadow-logg for de nye telle-reglene (tømmes per klipp) */
     camera, ruleLog, sigLog, splitLog, pauseLog, shortLog, exFixLog, fitDiag: fb.fitDiag || null, restShadow, barShadow, tempoShadow, plateLog, plateTrack: plAll.length ? { v: APP_VERSION, hz: plateTr.cfg.hz, w: plWH && plWH[0], h: plWH && plWH[1], mode: Plate.PLATE_MODE.mode, track: plAll.filter(a => a[0] >= t0).map(a => [rel(a[0]), a[1], a[2]]) } : null, poseRate, poseRateSeg, repTimes: repT.map(rel), durationS: rel(seg.t1), facing, viewHint: fbViewHint(lm),
     video: { mime: seg.blob.type, bytes: seg.blob.size, w: v.videoWidth || lastVW, h: v.videoHeight || lastVH, dimSrc: v.videoWidth ? 'live' : (lastVW ? 'last' : 'none'), bps: Feedback.TEACH_CFG.bps },
     landmarks: fbLmPack(lm, poseRate),

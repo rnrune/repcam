@@ -57,6 +57,10 @@
   // rigging clips are 1.33 and 0.97. A leg set whose hip-travel IQR exceeds iqrMax is not saved (Reps sig check, like 'posture').
   const SLOW_DOWN_CFG = { back: 5, tol: 0.03, minGain: 0.05, mode: 'shadow' /* v8.56: on | shadow | off; repcam.slowDown */, shadowLog: [] };
   const TYP_AMP_CFG = { maxN: 5 /* v8.56b: only while ≤ maxN amplitudes are known (start of set) */, mode: 'shadow' /* v8.56: on = lower median of recent amplitudes; repcam.typAmp */ };
+  // v8.58: coefficient of variation of the rep-to-rep gaps (0 = metronome)
+  function rhythmCv(t) { if (!t || t.length < 3) return 0; const g = []; for (let j = 1; j < t.length; j++) g.push(t[j] - t[j - 1]);
+    const m = g.reduce((a, b) => a + b, 0) / g.length; return m > 0 ? Math.sqrt(g.reduce((a, b) => a + (b - m) ** 2, 0) / g.length) / m : 0; }
+  const RHYTHM_LOCK_CFG = { maxCv: 0.5, minReps: 3, mode: 'shadow' /* v8.58: on | shadow | off; repcam.rhythmLock */, shadowLog: [] };
   const UPRIGHT_EDGE_CFG = { minDeg: 10, leadDeg: 20, softDeg: 6, gapRatio: 1.5, frac: 0, flip: 120, minReps: 3, bigDeg: 25, hardGap: 1.3 /* v8.56b: 10–25° more upright needs a gap ≥1.3× median as well */, maxMad: 8 /* skip when the other reps' tilt MAD > 8° */, skip: ['pullups', 'dips'] /* hanging/support: torso vertical throughout, tilt says nothing */, mode: 'shadow' /* v8.56: on | shadow | off; kill switch repcam.uprightEdge */, shadowLog: [] };
   const LEG_TRAVEL_CFG = { ex: ['knebøy', 'bulgarsk', 'halvmark'], iqrMax: 0.8, mode: 'on' /* on | shadow | off */, shadowLog: [] };
   const HIP_FOLLOW_CFG = { ratio: 0.6, minVis: 0.6, mode: 'on' /* on | shadow | off */, shadowLog: [] };
@@ -400,6 +404,11 @@
         const i = hit(reps - 1) ? reps - 1 : hit(0) ? 0 : -1; if (i < 0) break;
         if (U.mode === 'shadow') { if (U.shadowLog.length < 50) U.shadowLog.push({ ex: exId, t: +repTimes[i].toFixed(1), tilt: Math.round(tl[i]) }); break; }
         reps--; repTimes.splice(i, 1); repAmps.splice(i, 1); } }
+      // v8.58 RHYTHM_LOCK_CFG (Rune 8.12 teach data): after all the clean-up above, a real set keeps a steady rhythm (gap CV ≤ 0.48 on
+      // 58 teach sets); rigging/loading plates gives 'reps' at uneven intervals (CV 0.52–0.71). Whole set is dropped, not trimmed.
+      { const H = RHYTHM_LOCK_CFG; if (H.mode !== 'off' && reps >= H.minReps) { const cv = rhythmCv(repTimes);
+        if (cv > H.maxCv) { if (H.mode === 'shadow') { if (H.shadowLog.length < 50) H.shadowLog.push({ ex: exId, reps, cv: +cv.toFixed(2), t: +repTimes[0].toFixed(1) }); }
+          else { reps = 0; repTimes = []; repAmps = []; } } } }
       return reps;
     }
     function out(tracking) { return { reps, state, signal: s, tracking, progress: progress(), pending: !!pend }; }
@@ -818,6 +827,6 @@
     if (rowLike && R0.from.includes(ex)) return 'roing';
     return ex;
   }
-  const api = { TYP_AMP_CFG, SLOW_DOWN_CFG, UPRIGHT_EDGE_CFG, SAVE_KEEP_CFG, RELOCK_TIE_CFG, LEG_TRAVEL_CFG, HIP_FOLLOW_CFG, AUTO_RESET_CFG, SIG_CFG, createSigTracker, RELOCK_CFG, SPLIT_CFG, BULG_COUNT_CFG, AMP_DUR_CFG, RDL_TAIL_CFG, MIN_SET, minSet, CUT_SAVE_CFG, readySets, PAUSE_END_CFG, pauseReady, SHORT_JUNK_CFG, isShortJunk, EX_FIX_CFG, fixWin, fixExercise, FILTER_CFG, TEMPO_CFG, tempoSlow, angle, geom, EX, IDS, relock, plausibleSet, createCounter, createCameraGate, createRecognizer, createPicker, createAngleCounter };
+  const api = { RHYTHM_LOCK_CFG, rhythmCv, TYP_AMP_CFG, SLOW_DOWN_CFG, UPRIGHT_EDGE_CFG, SAVE_KEEP_CFG, RELOCK_TIE_CFG, LEG_TRAVEL_CFG, HIP_FOLLOW_CFG, AUTO_RESET_CFG, SIG_CFG, createSigTracker, RELOCK_CFG, SPLIT_CFG, BULG_COUNT_CFG, AMP_DUR_CFG, RDL_TAIL_CFG, MIN_SET, minSet, CUT_SAVE_CFG, readySets, PAUSE_END_CFG, pauseReady, SHORT_JUNK_CFG, isShortJunk, EX_FIX_CFG, fixWin, fixExercise, FILTER_CFG, TEMPO_CFG, tempoSlow, angle, geom, EX, IDS, relock, plausibleSet, createCounter, createCameraGate, createRecognizer, createPicker, createAngleCounter };
   if (typeof module !== 'undefined') module.exports = api; else root.Reps = api;
 })(this);
