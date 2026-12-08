@@ -50,7 +50,7 @@ if (localStorage.getItem('repcam.vsitIdle') === 'off' && Reps.EX.vsitup) Reps.EX
 /* v8.51b: plate is not authoritative unless the pose counter also has a press — repcam.platePerson = off | shadow | on */
 { const m = localStorage.getItem('repcam.platePerson'); if (window.Plate && Plate.PLATE_PERSON_CFG && (m === 'off' || m === 'shadow' || m === 'on')) Plate.PLATE_PERSON_CFG.mode = m; }
 /* v8.56: telling-regler fra læremodus 1.12 + 6.12 — hver har repcam.<navn> = off | shadow | on (standard shadow: bare logg i klipp-meta v856Log) */
-{ for (const [k, c] of [['uprightEdge', 'UPRIGHT_EDGE_CFG'], ['slowDown', 'SLOW_DOWN_CFG'], ['typAmp', 'TYP_AMP_CFG'], ['rhythmLock', 'RHYTHM_LOCK_CFG'] /* v8.58 */]) { const m = localStorage.getItem('repcam.' + k); if (Reps[c] && (m === 'off' || m === 'shadow' || m === 'on')) Reps[c].mode = m; } }
+{ for (const [k, c] of [['uprightEdge', 'UPRIGHT_EDGE_CFG'], ['slowDown', 'SLOW_DOWN_CFG'], ['typAmp', 'TYP_AMP_CFG'], ['rhythmLock', 'RHYTHM_LOCK_CFG'], ['elbowSig', 'ELBOW_SIG_CFG'], ['pairGap', 'PAIR_GAP_CFG'] /* v8.58 */]) { const m = localStorage.getItem('repcam.' + k); if (Reps[c] && (m === 'off' || m === 'shadow' || m === 'on')) Reps[c].mode = m; } }
 /* v8.52a: end the current set after a long pause / station change — repcam.pauseEnd = off | shadow | on */
 { const m = localStorage.getItem('repcam.pauseEnd'); if (Reps.PAUSE_END_CFG && (m === 'off' || m === 'shadow' || m === 'on')) Reps.PAUSE_END_CFG.mode = m; }
 /* v8.52b: drop auto 2-rep knebøy/halvmark (walk/setup) — repcam.shortJunk = off | shadow | on */
@@ -388,7 +388,7 @@ async function fbCut1(pred, setTs, label, tCut) {
   const meta = { id, app: APP_VERSION, created: new Date().toISOString(), setTs, pred, manualEx: !!manualEx, teach: teachOn() && String(setTs).startsWith('tc-') ? { on: true, sel: teachSel(), ...teachChunkInfo(seg.t0, tCut ?? seg.t1, setTs, +((String(setTs).match(/-(\d{4})(?:-[a-z0-9]+)?$/) || [])[1] || 0)) } : null, /* v8.53: session id, chunk number, set/pause intervals, markers, shadow */
     power: { ...POWER_CFG.log, bar: POWER_CFG.bar, draw: POWER_CFG.draw.mode, dom: POWER_CFG.dom, idle: POWER_CFG.idle.mode, dupMode: POWER_CFG.dup.mode }, /* v8.48; v8.49: dupMode (was `dup`, which overwrote the duplicate count) */ storage: fb.storage || null, /* v8.49 */
     camLog: (fb.camLog || []).slice(-40), skips: (() => { try { const a = JSON.parse(LS.getItem('repcam.fb.skips') || '[]'); LS.removeItem('repcam.fb.skips'); return a.length ? a : null; } catch { return null; } })(), /* v8.46 */
-    v856Log: (() => { const o = {}; for (const c of ['UPRIGHT_EDGE_CFG', 'SLOW_DOWN_CFG', 'TYP_AMP_CFG', 'RHYTHM_LOCK_CFG']) { const C = Reps[c]; if (!C) continue; const L = C.shadowLog && C.shadowLog.length ? C.shadowLog.splice(0) : null; o[c] = L ? { mode: C.mode, log: L } : { mode: C.mode }; } return o; })(), /* v8.56: shadow-logg for de nye telle-reglene (tømmes per klipp) */
+    v856Log: (() => { const o = {}; for (const c of ['UPRIGHT_EDGE_CFG', 'SLOW_DOWN_CFG', 'TYP_AMP_CFG', 'RHYTHM_LOCK_CFG', 'PAIR_GAP_CFG']) { const C = Reps[c]; if (!C) continue; const L = C.shadowLog && C.shadowLog.length ? C.shadowLog.splice(0) : null; o[c] = L ? { mode: C.mode, log: L } : { mode: C.mode }; } o.EX_HINT = { mode: EX_HINT_CFG.mode, log: EX_HINT_CFG.log.splice(0) }; if (Reps.ELBOW_SIG_CFG) o.ELBOW_SIG_CFG = { mode: Reps.ELBOW_SIG_CFG.mode }; return o; })(), /* v8.56: shadow-logg for de nye telle-reglene (tømmes per klipp) */
     camera, ruleLog, sigLog, splitLog, pauseLog, shortLog, exFixLog, fitDiag: fb.fitDiag || null, restShadow, barShadow, tempoShadow, plateLog, plateTrack: plAll.length ? { v: APP_VERSION, hz: plateTr.cfg.hz, w: plWH && plWH[0], h: plWH && plWH[1], mode: Plate.PLATE_MODE.mode, track: plAll.filter(a => a[0] >= t0).map(a => [rel(a[0]), a[1], a[2]]) } : null, poseRate, poseRateSeg, repTimes: repT.map(rel), durationS: rel(seg.t1), facing, viewHint: fbViewHint(lm),
     video: { mime: seg.blob.type, bytes: seg.blob.size, w: v.videoWidth || lastVW, h: v.videoHeight || lastVH, dimSrc: v.videoWidth ? 'live' : (lastVW ? 'last' : 'none'), bps: Feedback.TEACH_CFG.bps },
     landmarks: fbLmPack(lm, poseRate),
@@ -661,6 +661,12 @@ addEventListener('hashchange', route);
 /* ---------- økt: gjenkjenning, telling, autolagring ---------- */
 // One counter per exercise runs in parallel on the same landmarks; the recognizer (or the manual pick) decides which one is shown.
 let counters = {}, recognizer = Reps.createRecognizer(), picker = Reps.createPicker(), manualEx = null, autoEx = null, lockEx = null;
+// v8.58 EX_HINT (repcam.exHint = off | shadow | on): in teach mode the exercise Rune chose steers the picker (lab 8.12: strict 24→26/58,
+// false sets 13→4 with rules off). on = picker and lock follow the choice, no relock or background split; shadow = the app keeps guessing
+// and logs disagreements (fb.exHintLog → clip meta). Counters, posture and set checks are unchanged (it is not manualEx).
+const EX_HINT_CFG = { mode: ['off', 'shadow', 'on'].includes(LS.getItem('repcam.exHint')) ? LS.getItem('repcam.exHint') : 'shadow', log: [] };
+let hintCache = { at: -1e9, ex: null };
+function hintEx(ts) { if (EX_HINT_CFG.mode === 'off' || !teachOn()) return null; if (ts - hintCache.at > 1000) { const e = teachSel()?.ex; hintCache = { at: ts, ex: Reps.IDS.includes(e) ? e : null }; } return hintCache.ex; }
 // v8.7 camera-motion gate: big/abrupt phone movement (pick-up, bump, re-propping) pauses counting; handheld filming doesn't.
 let camGate = Reps.createCameraGate(), camPaused = false;
 // DeviceMotion: rotation rate (deg/s) + acceleration without gravity (m/s²), max since the last video frame. iOS needs
@@ -760,7 +766,7 @@ function openManualSet(id) {
 // already counting (e.g. pull-ups in progress while the picker still showed the previous exercise).
 function finishPending() {
   // v8.9: last-chance re-lock — the set was locked on setup motion while another exercise's counter holds the real set
-  if (lockEx && !manualEx && lastFrameT != null) { const nl = Reps.relock(counters, lockEx, null, lastFrameT, null, true); if (nl !== lockEx) lockEx = nl; }
+  if (lockEx && !manualEx && !(EX_HINT_CFG.mode === 'on' && teachOn() && hintCache.ex) && lastFrameT != null) { const nl = Reps.relock(counters, lockEx, null, lastFrameT, null, true); if (nl !== lockEx) lockEx = nl; }
   const r = currentReps(), ce = curEx();
   // v8.20 tempo gate (Reps.TEMPO_CFG): shadow by default, verdict goes into feedback meta. localStorage repcam.tempo = on | off (kill switch)
   const tMode = LS.getItem('repcam.tempo') || Reps.TEMPO_CFG.mode, tSlow = !!(ce && !manualEx && tMode !== 'off' && Reps.tempoSlow(ce, counters[ce].repTimes));
@@ -1330,17 +1336,18 @@ function processFrame(lm, ts, asp, sensor) {
   for (const id in counters) { const r = counters[id].update(lm, ts, asp, cam); if (id === curEx()) tracking = r.tracking; }
   // recognition (Reps.createPicker, same logic as the eval): switch only after a clear guess (score + margin) has held for
   // 1.5 s; lock once the set has 2+ reps. Counters are strict on their own (posture, visibility, paired first rep).
-  const rc = recognizer.update(lm, ts, asp, cam), pk = picker.update(rc, ts);
+  const rc = recognizer.update(lm, ts, asp, cam), pk0 = picker.update(rc, ts), hx = hintEx(ts), H = EX_HINT_CFG.mode === 'on' ? hx : null, pk = H || pk0;
+  if (hx && pk0 && pk0 !== hx && EX_HINT_CFG.log.length < 50 && (!EX_HINT_CFG.log.length || EX_HINT_CFG.log[EX_HINT_CFG.log.length - 1].pk !== pk0)) EX_HINT_CFG.log.push({ t: +(ts / 1000).toFixed(1), hint: hx, pk: pk0, mode: EX_HINT_CFG.mode });
   if (!manualEx && !lockEx && pk && pk !== autoEx) { autoEx = pk; renderWorkout(); }
   lastFrameT = ts / 1000;
   // v8.9: the set was locked (2 reps) on setup motion of another exercise -> follow the exercise that is really counting
-  if (lockEx && !manualEx) { const nl = Reps.relock(counters, lockEx, pk, lastFrameT, rc.scores); if (nl !== lockEx) { lockEx = nl; autoEx = nl; if (lockEx && counters[lockEx]) counters[lockEx].heldLock = true; renderWorkout(); } }
+  if (lockEx && !manualEx && !H) { const nl = Reps.relock(counters, lockEx, pk, lastFrameT, rc.scores); if (nl !== lockEx) { lockEx = nl; autoEx = nl; if (lockEx && counters[lockEx]) counters[lockEx].heldLock = true; renderWorkout(); } }
   const ex = curEx(), reps = currentReps();
   if (ex && !lockEx && !manualEx && reps >= 2) lockEx = ex;
   if (lockEx && counters[lockEx]) counters[lockEx].heldLock = true;
   // v8.51: save a completed background set before forget() drops it (mwrqaujj). Kill switch repcam.splitSets = off | shadow | on.
   const splitMode = Reps.CUT_SAVE_CFG ? Reps.CUT_SAVE_CFG.mode : 'off';
-  if (splitMode !== 'off' && Reps.readySets) {
+  if (splitMode !== 'off' && Reps.readySets && !H) {
     for (const id of Reps.readySets(counters, lastFrameT, ex)) {
       let sigDrop = false;
       if (sigMode !== 'off' && !manualEx) {
@@ -1424,4 +1431,4 @@ function recWarn(stalled, now) {
   el.textContent = k; el.style.display = k ? 'block' : 'none';
 }
 setInterval(camWatch, 1000);
-window.__repcam = { APP_VERSION, END_CFG, scrollHints, power: POWER_CFG, barOn: () => !!barTr, storeChk: { STORE_CFG, check: storeCheck, state: () => ({ storeLowAt, storeLowMB, storage: fb.storage || null }) }, camHeal: { CAM_HEAL, camWatch, log: () => fb.camLog, state: () => ({ vidAdv, vidFrameAt, stallSince, healTries, recBadSince, skipWhy }) }, plate: { feed: plateFeed, tr: plateTr, on: () => plateOn(), mode: () => window.Plate && Plate.PLATE_MODE.mode, log: () => window.Plate && Plate.PLATE_MODE.log, resetCounters: () => resetCounters() }, fitDiag, video: () => v, maybeAskCam, camAskReady, CAM_ASK_CFG, maybeAskKg, kgDecision, kgFor, KG_SUGGEST_CFG, fitLog, fitPending: () => fitRebind, showToast, hideToast, tempoPendSet: p => { tempoPend = p; }, fbPending, fitStage, FIT_CFG, FLIP_CFG, flipWatch, barTr, fb, fbQueue, fbUpload, store, strava, wake, AWAY_END_MS, counters: () => counters, curEx, saveSet, processFrame, motion, camKeep: { CAM_KEEP, n: () => ({ gum: gumN, motion: motionAskN }) }, camPaused: () => camPaused, currentReps, stopLoop: () => { cancelAnimationFrame(raf); raf = 0; landmarker = null; }, I18n, lang: () => L.lang };
+window.__repcam = { APP_VERSION, END_CFG, scrollHints, power: POWER_CFG, barOn: () => !!barTr, storeChk: { STORE_CFG, check: storeCheck, state: () => ({ storeLowAt, storeLowMB, storage: fb.storage || null }) }, camHeal: { CAM_HEAL, camWatch, log: () => fb.camLog, state: () => ({ vidAdv, vidFrameAt, stallSince, healTries, recBadSince, skipWhy }) }, plate: { feed: plateFeed, tr: plateTr, on: () => plateOn(), mode: () => window.Plate && Plate.PLATE_MODE.mode, log: () => window.Plate && Plate.PLATE_MODE.log, resetCounters: () => resetCounters() }, fitDiag, video: () => v, maybeAskCam, camAskReady, CAM_ASK_CFG, maybeAskKg, kgDecision, kgFor, KG_SUGGEST_CFG, fitLog, fitPending: () => fitRebind, showToast, hideToast, tempoPendSet: p => { tempoPend = p; }, fbPending, fitStage, FIT_CFG, FLIP_CFG, flipWatch, EX_HINT_CFG, hintEx, barTr, fb, fbQueue, fbUpload, store, strava, wake, AWAY_END_MS, counters: () => counters, curEx, saveSet, processFrame, motion, camKeep: { CAM_KEEP, n: () => ({ gum: gumN, motion: motionAskN }) }, camPaused: () => camPaused, currentReps, stopLoop: () => { cancelAnimationFrame(raf); raf = 0; landmarker = null; }, I18n, lang: () => L.lang };

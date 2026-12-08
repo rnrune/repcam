@@ -60,6 +60,11 @@
   // v8.58: coefficient of variation of the rep-to-rep gaps (0 = metronome)
   function rhythmCv(t) { if (!t || t.length < 3) return 0; const g = []; for (let j = 1; j < t.length; j++) g.push(t[j] - t[j - 1]);
     const m = g.reduce((a, b) => a + b, 0) / g.length; return m > 0 ? Math.sqrt(g.reduce((a, b) => a + (b - m) ** 2, 0) / g.length) / m : 0; }
+  const ELBOW_SIG_CFG = { ex: ['curl'], minVis: 0.4, mode: 'off' /* v8.58: on | off; repcam.elbowSig */ };
+  function elbowSig(g) { if (!g || !g.elbow) return null; let best = -1, bv = ELBOW_SIG_CFG.minVis;
+    for (const s of [0, 1]) { const v = Math.min(vis(g.sh[s]), vis(g.el[s]), vis(g.wr[s])); if (isFinite(g.elbow[s]) && v > bv) { bv = v; best = s; } }
+    return best < 0 ? null : g.elbow[best] / 180; }
+  const PAIR_GAP_CFG = { maxGap: 3.3, mode: 'shadow' /* v8.58: on | shadow | off; repcam.pairGap */, shadowLog: [] };
   const RHYTHM_LOCK_CFG = { maxCv: 0.5, minReps: 3, mode: 'shadow' /* v8.58: on | shadow | off; repcam.rhythmLock */, shadowLog: [] };
   const UPRIGHT_EDGE_CFG = { minDeg: 10, leadDeg: 20, softDeg: 6, gapRatio: 1.5, frac: 0, flip: 120, minReps: 3, bigDeg: 25, hardGap: 1.3 /* v8.56b: 10–25° more upright needs a gap ≥1.3× median as well */, maxMad: 8 /* skip when the other reps' tilt MAD > 8° */, skip: ['pullups', 'dips'] /* hanging/support: torso vertical throughout, tilt says nothing */, mode: 'shadow' /* v8.56: on | shadow | off; kill switch repcam.uprightEdge */, shadowLog: [] };
   const LEG_TRAVEL_CFG = { ex: ['knebøy', 'bulgarsk', 'halvmark'], iqrMax: 0.8, mode: 'on' /* on | shadow | off */, shadowLog: [] };
@@ -126,6 +131,10 @@
     situps: { lying: true, minAmp: 0.18, minRep: 0.55, maxRep: 12, need: 'torso',
       signal: (g, ref) => (g.shM.y - g.hipM.y) / ref }
   };
+  // v8.58 ELBOW_SIG_CFG (Rune 8.12: «vinkeluavhengige signaler»): for the listed exercises the rep signal is the elbow angle
+  // (shoulder–elbow–wrist, best visible arm, /180; rest = straight arm = high) instead of wrist height in the image, which depends on
+  // where the camera stands. Curl 5/5 teach sets from front, front45, side and rear45 (wrist height: 2/5). Kill switch repcam.elbowSig.
+  for (const id of Object.keys(EX)) { const d = EX[id], orig = d.signal; d.signal = (g, ref) => ELBOW_SIG_CFG.mode === 'on' && ELBOW_SIG_CFG.ex.includes(id) ? elbowSig(g) : orig(g, ref); }
   const IDS = Object.keys(EX);
 
   // Generic adaptive hysteresis counter on a rest-high signal.
@@ -409,6 +418,11 @@
       { const H = RHYTHM_LOCK_CFG; if (H.mode !== 'off' && reps >= H.minReps) { const cv = rhythmCv(repTimes);
         if (cv > H.maxCv) { if (H.mode === 'shadow') { if (H.shadowLog.length < 50) H.shadowLog.push({ ex: exId, reps, cv: +cv.toFixed(2), t: +repTimes[0].toFixed(1) }); }
           else { reps = 0; repTimes = []; repAmps = []; } } } }
+      // v8.58 PAIR_GAP_CFG (edge-trim attempt, 8.12): a '2-rep set' whose two reps are > maxGap s apart is two stray movements in a
+      // pause (1.12 pullups×2 gap 3.7 s, 8.12 benk×2 gap 5.5 s). General edge trimming was rejected: real last reps reach 4.2 s / 2.2× median.
+      { const Q = PAIR_GAP_CFG; if (Q.mode !== 'off' && reps === 2 && repTimes.length === 2 && repTimes[1] - repTimes[0] > Q.maxGap) {
+        if (Q.mode === 'shadow') { if (Q.shadowLog.length < 50) Q.shadowLog.push({ ex: exId, gap: +(repTimes[1] - repTimes[0]).toFixed(1), t: +repTimes[0].toFixed(1) }); }
+        else { reps = 0; repTimes = []; repAmps = []; } } }
       return reps;
     }
     function out(tracking) { return { reps, state, signal: s, tracking, progress: progress(), pending: !!pend }; }
@@ -827,6 +841,6 @@
     if (rowLike && R0.from.includes(ex)) return 'roing';
     return ex;
   }
-  const api = { RHYTHM_LOCK_CFG, rhythmCv, TYP_AMP_CFG, SLOW_DOWN_CFG, UPRIGHT_EDGE_CFG, SAVE_KEEP_CFG, RELOCK_TIE_CFG, LEG_TRAVEL_CFG, HIP_FOLLOW_CFG, AUTO_RESET_CFG, SIG_CFG, createSigTracker, RELOCK_CFG, SPLIT_CFG, BULG_COUNT_CFG, AMP_DUR_CFG, RDL_TAIL_CFG, MIN_SET, minSet, CUT_SAVE_CFG, readySets, PAUSE_END_CFG, pauseReady, SHORT_JUNK_CFG, isShortJunk, EX_FIX_CFG, fixWin, fixExercise, FILTER_CFG, TEMPO_CFG, tempoSlow, angle, geom, EX, IDS, relock, plausibleSet, createCounter, createCameraGate, createRecognizer, createPicker, createAngleCounter };
+  const api = { PAIR_GAP_CFG, ELBOW_SIG_CFG, elbowSig, RHYTHM_LOCK_CFG, rhythmCv, TYP_AMP_CFG, SLOW_DOWN_CFG, UPRIGHT_EDGE_CFG, SAVE_KEEP_CFG, RELOCK_TIE_CFG, LEG_TRAVEL_CFG, HIP_FOLLOW_CFG, AUTO_RESET_CFG, SIG_CFG, createSigTracker, RELOCK_CFG, SPLIT_CFG, BULG_COUNT_CFG, AMP_DUR_CFG, RDL_TAIL_CFG, MIN_SET, minSet, CUT_SAVE_CFG, readySets, PAUSE_END_CFG, pauseReady, SHORT_JUNK_CFG, isShortJunk, EX_FIX_CFG, fixWin, fixExercise, FILTER_CFG, TEMPO_CFG, tempoSlow, angle, geom, EX, IDS, relock, plausibleSet, createCounter, createCameraGate, createRecognizer, createPicker, createAngleCounter };
   if (typeof module !== 'undefined') module.exports = api; else root.Reps = api;
 })(this);
