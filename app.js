@@ -1109,6 +1109,13 @@ const FIT_CFG = { enabled: LS.getItem('repcam.fitOff') !== '1', delaysMs: [0, 25
 // frames (FIT_CFG.waitFrames) and is also requested on track unmute and when a new stream replaces an old one (reacquire).
 // Kill switch: localStorage repcam.fitWait=off (= v8.56 behaviour).
 FIT_CFG.waitFrames = LS.getItem('repcam.fitWait') !== 'off';
+// v8.58 (Rune 8.12 20:44: smal stående stripe etter benk fra front i liggende → pull-ups stående): when the stream flips between
+// portrait and landscape (iOS rotates the camera output with the phone) WebKit can keep the old video layer geometry, so the new
+// frames are drawn into the old landscape box. Fix: a rotation / aspect flip asks for a new video layer once the new frames arrive.
+// Kill switch repcam.fitRotate=off. pinMin: the resume settle loop never pins #stage smaller than pinMin × the window (visualViewport
+// reported 424 of 793 px after a resume on 8.12 21:05:55 → stage locked at 424 px = stripe). Kill switch repcam.fitPinMin=off.
+FIT_CFG.rotate = LS.getItem('repcam.fitRotate') !== 'off'; FIT_CFG.pinMin = LS.getItem('repcam.fitPinMin') === 'off' ? 0 : 0.9;
+let fitWhy = '', vidLand = null;
 let fitTimers = [], fitRebind = false; const fitLog = [];
 function fitStage(rebind) {
   if (!FIT_CFG.enabled) return;
@@ -1121,7 +1128,7 @@ function fitStage(rebind) {
     const did = !!(rebind && camLive() && v.srcObject === stream && ready);
     if (did) { if (FIT_CFG.recreate) newVideo(); else { v.srcObject = null; v.srcObject = stream; v.play().catch(() => {}); } fitRebind = false; }
     c.width = 0; // loop() re-sizes the canvas to the (possibly new) stream resolution on the next frame
-    fitLog.push({ t: Date.now(), rebind: !!rebind, did, live: camLive() }); if (fitLog.length > 40) fitLog.shift();
+    fitLog.push({ t: Date.now(), rebind: !!rebind, did, live: camLive(), why: fitWhy || undefined }); if (did) { if (fitWhy === 'rotate') setTimeout(() => { const g = geom(); g.why = 'rotate'; (fb.fitDiag ||= []).push(g); if (fb.fitDiag.length > 10) fb.fitDiag.shift(); }, 1500); fitWhy = ''; } // v8.58: rotation geometry into clip meta if (fitLog.length > 40) fitLog.shift();
   } catch (e) { console.warn('fitStage', e); }
 }
 // v8.37 (Rune: the frame still comes back after app switches): v8.36's re-bind did not cure it on the iPhone, so the WebKit
@@ -1135,7 +1142,7 @@ const fitDiag = [];
 function newVideo() {
   const o = v, n = document.createElement('video');
   n.id = 'v'; n.className = o.className; n.muted = true; n.playsInline = true; n.autoplay = true; ['playsinline', 'muted', 'autoplay'].forEach(k => n.setAttribute(k, ''));
-  n.srcObject = stream; o.srcObject = null; o.replaceWith(n); v = n; v.addEventListener('resize', () => fitStageSoon(false)); v.play().catch(() => {}); vidFrameAt = performance.now(); watchFrames(v);
+  n.srcObject = stream; o.srcObject = null; o.replaceWith(n); v = n; v.addEventListener('resize', vidResize); v.play().catch(() => {}); vidFrameAt = performance.now(); watchFrames(v);
 }
 function geom() { const vv = window.visualViewport, r = e => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; };
   return { t: Date.now(), inner: [innerWidth, innerHeight], vv: vv ? [Math.round(vv.width), Math.round(vv.height), +vv.scale.toFixed(3), Math.round(vv.offsetTop), Math.round(vv.offsetLeft)] : null, scroll: [scrollX, scrollY], screen: [screen.width, screen.height], orient: screen.orientation?.type || String(window.orientation ?? ''), stage: r($('stage')), video: r(v), vpx: [v.videoWidth, v.videoHeight], pinned: !!$('stage').style.width }; }
@@ -1145,20 +1152,23 @@ function settle(t0) {
   const vv = window.visualViewport, W = vv ? vv.width : innerWidth, H = vv ? vv.height : innerHeight, st = $('stage');
   if (scrollX || scrollY) scrollTo(0, 0);
   const b = st.getBoundingClientRect(), off = Math.abs(b.width - W) > 2 || Math.abs(b.height - H) > 2 || Math.abs(b.left) > 2 || Math.abs(b.top) > 2;
-  if (off) { st.style.width = W + 'px'; st.style.height = H + 'px'; st.style.left = (vv ? vv.offsetLeft : 0) + 'px'; st.style.top = (vv ? vv.offsetTop : 0) + 'px'; st.style.right = st.style.bottom = 'auto'; }
+  const tiny = FIT_CFG.pinMin && (W < FIT_CFG.pinMin * innerWidth || H < FIT_CFG.pinMin * innerHeight); // v8.58: a too small visualViewport is not trusted
+  if (tiny) { if (st.style.width) unpin(); } else if (off) { st.style.width = W + 'px'; st.style.height = H + 'px'; st.style.left = (vv ? vv.offsetLeft : 0) + 'px'; st.style.top = (vv ? vv.offsetTop : 0) + 'px'; st.style.right = st.style.bottom = 'auto'; }
   if (Date.now() - t0 < FIT_CFG.SETTLE_MAX_MS) settleT = setTimeout(() => settle(t0), FIT_CFG.SETTLE_MS);
   else { settleT = 0; const g = geom(); fitDiag.push(g); if (fitDiag.length > 10) fitDiag.shift(); (fb.fitDiag ||= []).push(g); if (fb.fitDiag.length > 10) fb.fitDiag.shift(); }
 }
 function unpin() { const st = $('stage'); ['width', 'height', 'left', 'top', 'right', 'bottom'].forEach(k => st.style[k] = ''); }
 const unpinIdle = () => { if (!settleT) unpin(); }; window.visualViewport?.addEventListener('resize', unpinIdle); addEventListener('orientationchange', unpinIdle);
 const fitOff = () => { const b = v.getBoundingClientRect(), st = $('stage').getBoundingClientRect(), inset = Math.max(0, st.width - (parseFloat(getComputedStyle(v).width) || st.width)); return Math.abs(b.width - (innerWidth - inset)) > 2 || Math.abs(b.height - innerHeight) > 2; }; // v8.57: the landscape side column insets the video on purpose
-function fitStageSoon(rebind) {
-  if (rebind) fitRebind = true; fitTimers.forEach(clearTimeout); const n = FIT_CFG.delaysMs.length;
+function fitStageSoon(rebind, why) {
+  if (rebind) { fitRebind = true; if (why) fitWhy = why; } fitTimers.forEach(clearTimeout); const n = FIT_CFG.delaysMs.length;
   fitTimers = FIT_CFG.delaysMs.map((d, i) => setTimeout(() => { if (FIT_CFG.heal && i === n - 1 && cur === 'okt' && fitOff()) fitRebind = true; fitStage(fitRebind); }, d));
 }
-addEventListener('resize', () => fitStageSoon(false)); addEventListener('orientationchange', () => fitStageSoon(false));
+addEventListener('resize', () => fitStageSoon(false)); addEventListener('orientationchange', () => fitStageSoon(FIT_CFG.rotate && cur === 'okt', 'rotate'));
+// v8.58: the stream switched between portrait and landscape → new video layer (see FIT_CFG.rotate)
+function vidResize() { const w = v.videoWidth, h = v.videoHeight; if (!w || !h) return fitStageSoon(false); const land = w > h, flip = vidLand !== null && land !== vidLand; vidLand = land; fitStageSoon(FIT_CFG.rotate && flip && cur === 'okt', 'rotate'); }
 window.visualViewport?.addEventListener('resize', () => fitStageSoon(false));
-v.addEventListener('resize', () => fitStageSoon(false)); // the stream's resolution/orientation changed
+v.addEventListener('resize', vidResize); // the stream's resolution/orientation changed (v8.58: aspect flip → new layer)
 function resumeCam() {
   if (pending || cur !== 'okt') return;
   motion.resume();
