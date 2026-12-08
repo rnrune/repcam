@@ -67,6 +67,15 @@ function serve() { const types = { '.js': 'text/javascript', '.html': 'text/html
     await p.screenshot({ path: SH + TAG + 'B-vv424.png' });
     await p.evaluate(() => __vvH(null)); await p.waitForTimeout(800);
     f = await fill(); ok(f.ok, 'B: etter at visualViewport er normal igjen fyller video flaten ' + JSON.stringify(f));
+    // C: posen kommer opp ned for en stående øvelse (pull-ups) → skygge: camLog flipPose; på: nytt video-lag
+    if (!OLD) {
+      const lmUp = () => Array.from({ length: 33 }, (_, i) => ({ x: 0.5, y: [11, 12].includes(i) ? 0.6 : [23, 24].includes(i) ? 0.35 : [27, 28].includes(i) ? 0.15 : 0.5, visibility: 1 }));
+      const runFlip = mode => p.evaluate(([mode, L]) => { __repcam.FLIP_CFG.mode = mode; const t0 = performance.now() + 1e6; for (let k = 0; k <= 120; k++) __repcam.flipWatch(L, t0 + k * 33); return __repcam.camHeal.log().filter(e => e.k === 'flipPose').map(e => e.mode); }, [mode, lmUp()]);
+      const sh = await runFlip('shadow'); ok(sh.includes('shadow'), 'C: skygge logger flipPose ' + JSON.stringify(sh));
+      const id0 = await tag();
+      const on = await p.evaluate(([L]) => { __repcam.FLIP_CFG.mode = 'on'; __repcam.FLIP_CFG.coolMs = 0; const t0 = performance.now() + 5e6; for (let k = 0; k <= 120; k++) __repcam.flipWatch(L, t0 + k * 33); return __repcam.camHeal.log().filter(e => e.k === 'flipPose').map(e => e.mode); }, [lmUp()]);
+      await p.waitForTimeout(1500); const id1 = await tag(); ok(on.includes('on') && id1 !== id0, 'C: på = nytt <video>-lag ' + JSON.stringify(on));
+    }
     ok(!errs.length, 'ingen sidefeil ' + JSON.stringify(errs));
   } finally { await b.close(); srv.close(); }
   if (fails.length) { console.error(fails.length + ' feil'); process.exit(1); }

@@ -1116,6 +1116,22 @@ FIT_CFG.waitFrames = LS.getItem('repcam.fitWait') !== 'off';
 // reported 424 of 793 px after a resume on 8.12 21:05:55 → stage locked at 424 px = stripe). Kill switch repcam.fitPinMin=off.
 FIT_CFG.rotate = LS.getItem('repcam.fitRotate') !== 'off'; FIT_CFG.pinMin = LS.getItem('repcam.fitPinMin') === 'off' ? 0 : 0.9;
 let fitWhy = '', vidLand = null;
+// v8.58 FLIP_CFG (8.12 pull-ups bakfra idx 13–14: the recording was upright but the pose came back upside down for ~2 min after the
+// landscape → portrait turn: hips above the shoulders and ankles above the hips in 93 % of the frames → 0 reps). A standing exercise
+// with an upside-down pose for FLIP_CFG.ms = the <video> frames reach the pose model rotated: shadow = log (camLog flipPose), on = also
+// a new video layer (at most once per FLIP_CFG.coolMs). Lying exercises (bench head-end views are legitimately inverted) are skipped.
+const FLIP_CFG = { mode: ['off', 'shadow', 'on'].includes(LS.getItem('repcam.flipHeal')) ? LS.getItem('repcam.flipHeal') : 'shadow', ms: 3000, frac: 0.8, coolMs: 30000 };
+let flipBuf = [], flipAt = -1e9;
+function flipWatch(lm, ts) {
+  if (FLIP_CFG.mode === 'off' || !lm || cur !== 'okt') return;
+  const ex = (teachOn() && teachSel()?.ex) || curEx(); if (ex && Reps.EX[ex] && Reps.EX[ex].lying) { flipBuf = []; return; }
+  const y = i => lm[i] && lm[i].y, sh = (y(11) + y(12)) / 2, hp = (y(23) + y(24)) / 2, an = (y(27) + y(28)) / 2;
+  flipBuf.push([ts, hp < sh - 0.05 && an < hp]); while (flipBuf.length && flipBuf[0][0] < ts - FLIP_CFG.ms) flipBuf.shift();
+  if (flipBuf.length < 20 || ts - flipBuf[0][0] < FLIP_CFG.ms * 0.9 || ts - flipAt < FLIP_CFG.coolMs) return;
+  const f = flipBuf.filter(x => x[1]).length / flipBuf.length; if (f < FLIP_CFG.frac) return;
+  flipAt = ts; flipBuf = []; camEv('flipPose', { frac: +f.toFixed(2), ex: ex || null, mode: FLIP_CFG.mode, vw: v.videoWidth, vh: v.videoHeight });
+  if (FLIP_CFG.mode === 'on') fitStageSoon(true, 'flipPose');
+}
 let fitTimers = [], fitRebind = false; const fitLog = [];
 function fitStage(rebind) {
   if (!FIT_CFG.enabled) return;
@@ -1283,6 +1299,7 @@ function loop() {
   if (v.videoWidth && v.videoHeight) { lastVW = v.videoWidth; lastVH = v.videoHeight; } /* v8.34 bug B: iOS reports 0x0 at times */
   const lm = res.landmarks?.[0], asp = (lastVW / lastVH) || 1;
   if (lm) noPersonSince = 0; else if (!noPersonSince) noPersonSince = ts;
+  flipWatch(lm, ts);
   if (lm || drawn || P.draw.mode !== 'on') { ctx.clearRect(0, 0, c.width, c.height); drawn = false; }
   if (lm) {
     if (!du || P.draw.mode !== 'on') du = new DrawingUtils(ctx);
@@ -1407,4 +1424,4 @@ function recWarn(stalled, now) {
   el.textContent = k; el.style.display = k ? 'block' : 'none';
 }
 setInterval(camWatch, 1000);
-window.__repcam = { APP_VERSION, END_CFG, scrollHints, power: POWER_CFG, barOn: () => !!barTr, storeChk: { STORE_CFG, check: storeCheck, state: () => ({ storeLowAt, storeLowMB, storage: fb.storage || null }) }, camHeal: { CAM_HEAL, camWatch, log: () => fb.camLog, state: () => ({ vidAdv, vidFrameAt, stallSince, healTries, recBadSince, skipWhy }) }, plate: { feed: plateFeed, tr: plateTr, on: () => plateOn(), mode: () => window.Plate && Plate.PLATE_MODE.mode, log: () => window.Plate && Plate.PLATE_MODE.log, resetCounters: () => resetCounters() }, fitDiag, video: () => v, maybeAskCam, camAskReady, CAM_ASK_CFG, maybeAskKg, kgDecision, kgFor, KG_SUGGEST_CFG, fitLog, fitPending: () => fitRebind, showToast, hideToast, tempoPendSet: p => { tempoPend = p; }, fbPending, fitStage, FIT_CFG, barTr, fb, fbQueue, fbUpload, store, strava, wake, AWAY_END_MS, counters: () => counters, curEx, saveSet, processFrame, motion, camKeep: { CAM_KEEP, n: () => ({ gum: gumN, motion: motionAskN }) }, camPaused: () => camPaused, currentReps, stopLoop: () => { cancelAnimationFrame(raf); raf = 0; landmarker = null; }, I18n, lang: () => L.lang };
+window.__repcam = { APP_VERSION, END_CFG, scrollHints, power: POWER_CFG, barOn: () => !!barTr, storeChk: { STORE_CFG, check: storeCheck, state: () => ({ storeLowAt, storeLowMB, storage: fb.storage || null }) }, camHeal: { CAM_HEAL, camWatch, log: () => fb.camLog, state: () => ({ vidAdv, vidFrameAt, stallSince, healTries, recBadSince, skipWhy }) }, plate: { feed: plateFeed, tr: plateTr, on: () => plateOn(), mode: () => window.Plate && Plate.PLATE_MODE.mode, log: () => window.Plate && Plate.PLATE_MODE.log, resetCounters: () => resetCounters() }, fitDiag, video: () => v, maybeAskCam, camAskReady, CAM_ASK_CFG, maybeAskKg, kgDecision, kgFor, KG_SUGGEST_CFG, fitLog, fitPending: () => fitRebind, showToast, hideToast, tempoPendSet: p => { tempoPend = p; }, fbPending, fitStage, FIT_CFG, FLIP_CFG, flipWatch, barTr, fb, fbQueue, fbUpload, store, strava, wake, AWAY_END_MS, counters: () => counters, curEx, saveSet, processFrame, motion, camKeep: { CAM_KEEP, n: () => ({ gum: gumN, motion: motionAskN }) }, camPaused: () => camPaused, currentReps, stopLoop: () => { cancelAnimationFrame(raf); raf = 0; landmarker = null; }, I18n, lang: () => L.lang };
