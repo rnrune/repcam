@@ -32,10 +32,10 @@
   const cleanKg = x => Math.min(MAX_KG, Math.max(0, round2(+x || 0)));
   const cleanReps = x => Math.min(MAX_REPS, Math.max(0, Math.round(+x || 0)));
   // Ett trykk = ett sett. Returnerer posten, eller null når reps mangler (ingenting lagres).
-  function saveSet(store, ls, ex, kg, reps, now = new Date()) {
+  function saveSet(store, ls, ex, kg, reps, now = new Date(), extra) {
     const r = cleanReps(reps), k = cleanKg(kg);
     if (!ex || !(r > 0)) return null;
-    const rec = store.addSet({ exercise: ex, reps: r, kg: k }, now);
+    const rec = store.addSet({ exercise: ex, reps: r, kg: k, ...(extra || {}) }, now);
     try { ls.setItem('repcam.kg.' + ex, String(k)); } catch (e) { /* full/blocked storage: the set itself is saved above */ }
     store.touchActive({ ex, seen: now.getTime() });
     return rec;
@@ -60,12 +60,12 @@
   // En «blokk» = sammenhengende sett i samme øvelse. Flytter man en blokk, følger alle settene med.
   // Rekkefølgen lagres ved at økta beholder de samme tidsstemplene, men fordelt på settene i ny rekkefølge
   // (tidsstempelet er settets id, og alt annet – Historikk, Strava, forhåndsutfylling – leser rekkefølgen fra det).
-  const blockKey = s => 'ex:' + exId(s);
+  const blockKey = s => s && s.ss ? 'ss:' + s.ss : 'ex:' + exId(s);
   function blocks(sets) {
     const out = [];
     for (const s of (sets || []).slice().sort((x, y) => tsOf(x) - tsOf(y))) {
       const k = blockKey(s), b = out[out.length - 1];
-      if (b && b.key === k) b.sets.push(s); else out.push({ key: k, ex: exId(s), sets: [s] });
+      if (b && b.key === k) { b.sets.push(s); if (!b.exs.includes(exId(s))) b.exs.push(exId(s)); } else out.push({ key: k, ex: exId(s), exs: [exId(s)], ss: !!s.ss, sets: [s] });
     }
     return out;
   }
@@ -82,6 +82,24 @@
     const recs = idx.map(n => ({ ...all[n], timestamp: map.get(all[n].timestamp) })).sort((x, y) => tsOf(x) - tsOf(y));
     idx.forEach((n, k) => { all[n] = recs[k]; });
     store.save('repcam.sets', all); return true;
+  }
+  // ---- 9.2: supersett ----
+  // Lagres i den aktive økta som ss = { id, list: [øvelse, ...] }. Etter hvert lagret sett går appen til neste øvelse i lista
+  // (A→B→A→B…, eller A→B→C→A…) til «Neste øvelse» trykkes, en annen øvelse velges, eller økta avsluttes.
+  // Settene får feltet ss = gruppe-id, så de ligger som én blokk i Historikk («Endre rekkefølge»).
+  function ssOf(store) { const a = store.active(), s = a && a.ss; return s && s.id && Array.isArray(s.list) && s.list.length >= 2 ? s : null; }
+  function startSuperset(store, list, now = new Date()) {
+    const ids = [...new Set((list || []).filter(Boolean))]; if (ids.length < 2) return null;
+    store.startSession(now);
+    const ss = { id: 'ss-' + now.getTime().toString(36) + Math.random().toString(36).slice(2, 5), list: ids };
+    store.touchActive({ ss, ex: ids[0], pick: null, seen: now.getTime() }); return ss;
+  }
+  // Øvelsen etter 'ex' i supersettet (null hvis det ikke er et supersett eller 'ex' ikke er med).
+  function ssNext(store, ex) { const s = ssOf(store); if (!s) return null; const i = s.list.indexOf(ex); return i < 0 ? null : s.list[(i + 1) % s.list.length]; }
+  // Avslutter supersettet: alle øvelsene som har sett i økta merkes ferdige. Returnerer de som ble merket.
+  function finishSuperset(store) {
+    const s = ssOf(store); if (!s) return [];
+    const done = s.list.filter(ex => markDone(store, ex)); store.touchActive({ ss: null }); return done;
   }
   // ---- 9.1: «Neste øvelse» ----
   const exId = s => (s && s.exercise) || 'knebøy';
@@ -136,6 +154,6 @@
   function unmarkDone(store, ex) { const d = doneList(store); if (!d.includes(ex)) return false; store.touchActive({ done: d.filter(x => x !== ex) }); return true; }
   // +/- med fast steg (kg 2,5), aldri under 0.
   const bump = (v, dir, step) => Math.max(0, round2((+v || 0) + dir * step));
-  const lib = { DEFAULT_KG, DEFAULT_REPS, STEP_KG, PAD, topExercises, latestSet, prefill, saveSet, sessionSets, lastSet, undoLast, currentEx, bump, cleanKg, cleanReps, sessionSeqs, suggestNext, blocks, moveBlock, doneList, markDone, unmarkDone };
+  const lib = { DEFAULT_KG, DEFAULT_REPS, STEP_KG, PAD, topExercises, latestSet, prefill, saveSet, sessionSets, lastSet, undoLast, currentEx, bump, cleanKg, cleanReps, sessionSeqs, suggestNext, blocks, moveBlock, ssOf, startSuperset, ssNext, finishSuperset, doneList, markDone, unmarkDone };
   if (typeof module !== 'undefined') module.exports = lib; else root.Logg = lib;
 })(this);

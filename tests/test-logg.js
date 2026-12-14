@@ -177,4 +177,62 @@ eq([Logg.cleanKg('82,5'), Logg.cleanKg(-3), Logg.cleanKg(5000), Logg.cleanReps('
   eq(sl2.sessions()[0].sets.map(x => x.exercise), ['dips', 'knebøy'], 'legacy: dips først');
   ok(!('sessionId' in sl2.sets()[0]) && !('sessionId' in sl2.sets()[1]), 'legacy-sett får ikke sessionId skrevet inn');
 }
+// ---- 9.2 funksjon 2: supersett ----
+{
+  const Strava = require(ROOT + '/strava.js'), I18n = require(ROOT + '/i18n.js'), L = I18n.create('nb');
+  const ls = mem(fixture()), st = Store.createStore(ls), T = Date.parse('2026-12-14T10:00:00Z');
+  ok(Logg.ssOf(st) === null && Logg.ssNext(st, 'benkpress') === null, 'uten økt: ikke supersett');
+  eq(Logg.startSuperset(st, ['benkpress']), null, 'supersett trenger minst 2 øvelser');
+  eq(Logg.startSuperset(st, ['benkpress', 'benkpress']), null, 'samme øvelse to ganger teller som én');
+  ok(!st.active(), '(ugyldig supersett starter ikke økta)');
+  const ss = Logg.startSuperset(st, ['benkpress', 'pullups', 'dips'], new Date(T));
+  ok(ss && ss.id && st.active().ex === 'benkpress' && !!st.active().id, 'supersett starter økta med første øvelse valgt');
+  eq(Logg.ssOf(st).list, ['benkpress', 'pullups', 'dips'], 'lista huskes i økta');
+  eq(Logg.ssOf(Store.createStore(ls)).list, ['benkpress', 'pullups', 'dips'], 'supersettet overlever omlasting (ny Store-instans)');
+  // A→B→C→A… og kg/reps fra siste verdi i hver øvelse
+  let cur = 'benkpress'; const got = [];
+  for (let k = 0; k < 6; k++) { const r = Logg.saveSet(st, ls, cur, 80 + k, 8, new Date(T + k * 60e3), { ss: ss.id }); got.push(cur); cur = Logg.ssNext(st, cur); }
+  eq(got, ['benkpress', 'pullups', 'dips', 'benkpress', 'pullups', 'dips'], 'rotasjon A→B→C→A→B→C');
+  eq(Logg.ssNext(st, 'curl'), null, 'øvelse utenfor supersettet gir ingen neste');
+  eq(Logg.prefill(st.sets(), ls, 'benkpress'), { kg: 83, reps: 8, known: true }, 'neste runde forhåndsutfylles fra øvelsens siste sett');
+  const mine = Logg.sessionSets(st);
+  ok(mine.length === 6 && mine.every(x => x.ss === ss.id), 'alle 6 sett har supersett-id');
+  eq(Object.keys(mine[0]).sort(), ['exercise', 'kg', 'reps', 'sessionId', 'ss', 'timestamp'], 'bare ett ekstra felt (ss) på supersett-sett');
+  // vanlig sett har fortsatt ikke ss
+  const plain = Logg.saveSet(st, ls, 'curl', 20, 10, new Date(T + 10 * 60e3));
+  ok(!('ss' in plain), 'vanlig sett får ikke ss-felt');
+  // ferdig: alle med sett merkes ferdige, supersettet avsluttes
+  eq(Logg.finishSuperset(st).sort(), ['benkpress', 'dips', 'pullups'], 'Neste øvelse: alle tre merkes ferdige');
+  eq(Logg.doneList(st).sort(), ['benkpress', 'dips', 'pullups'], 'doneList');
+  ok(Logg.ssOf(st) === null && Logg.ssNext(st, 'benkpress') === null, 'supersettet er avsluttet');
+  eq(Logg.finishSuperset(st), [], 'å avslutte uten supersett gjør ingenting');
+  // øvelse uten sett merkes ikke ferdig
+  const ls3 = mem(fixture()), s3 = Store.createStore(ls3); Logg.startSuperset(s3, ['knebøy', 'dips'], new Date(T));
+  Logg.saveSet(s3, ls3, 'knebøy', 100, 5, new Date(T + 1000), { ss: Logg.ssOf(s3).id });
+  eq(Logg.finishSuperset(s3), ['knebøy'], 'bare øvelser med sett merkes ferdige');
+  // avslutter økta midt i supersettet: ingenting henger igjen
+  const ls4 = mem(fixture()), s4 = Store.createStore(ls4); Logg.startSuperset(s4, ['knebøy', 'dips'], new Date(T));
+  s4.endSession(new Date(T + 1000)); ok(Logg.ssOf(s4) === null, 'Avslutt økt midt i supersett: ingen rest');
+  // økt fra 9.1 (uten ss-felt) fungerer
+  const l9 = mem({ ...fixture(), 'repcam.schema': '9', 'repcam.active': JSON.stringify({ id: 's-x', start: '2026-12-14T10:00:00.000Z', ex: 'dips', done: ['knebøy'] }) });
+  ok(Logg.ssOf(Store.createStore(l9)) === null, 'aktiv 9.1-økt uten ss: vanlig økt');
+  // Historikk: supersett = én blokk som flyttes samlet
+  const sid = st.active() ? st.active().id : null;
+  const sessId = mine[0].sessionId, sess = () => st.sessions().find(x => x.id === sessId);
+  const bl = Logg.blocks(sess().sets);
+  eq(bl.map(b => [b.ss, b.sets.length, b.exs.join('+')]), [[true, 6, 'benkpress+pullups+dips'], [false, 1, 'curl']], 'supersettet er én blokk (6 sett), curl en annen');
+  st.endSession(new Date(T + 20 * 60e3));
+  eq(Logg.moveBlock(st, sessId, plain.timestamp, -1), true, 'curl flyttes opp foran supersettet');
+  eq(sess().sets.map(x => x.exercise), ['curl', 'benkpress', 'pullups', 'dips', 'benkpress', 'pullups', 'dips'], 'supersett-settene beholder alternerende rekkefølge etter flytting');
+  eq(Logg.moveBlock(st, sessId, sess().sets[1].timestamp, -1), true, 'hele supersettet flyttes opp (ikke bare ett sett)');
+  eq(sess().sets.map(x => x.exercise), ['benkpress', 'pullups', 'dips', 'benkpress', 'pullups', 'dips', 'curl'], 'og er tilbake først, fortsatt alternerende');
+  // Strava: beskrivelsen lister settene i alternerende rekkefølge, uten ss-felt
+  const q = JSON.stringify(sess().sets.map(x => ({ exercise: x.exercise, reps: x.reps, kg: x.kg, t: x.timestamp })));
+  const desc = Strava.describe(JSON.parse(q), L.exName, L.kgf).split('\n');
+  eq(desc.slice(1, 4).map(x => x.split(':')[0]), ['Benkpress', 'Pull-ups', 'Dips'], 'Strava-beskrivelse: alternerende linjer A, B, C…');
+  ok(!/ss-/.test(desc.join('\n')), 'Strava-teksten inneholder ingen intern supersett-id');
+  // supersett-sett kan redigeres uten å miste ss (store.updateSet beholder feltene)
+  const one = sess().sets[1]; st.updateSet(one.timestamp, { reps: 9 });
+  eq([sess().sets[1].ss, sess().sets[1].reps], [one.ss, 9], 'redigering av supersett-sett beholder ss');
+}
 done('test-logg');

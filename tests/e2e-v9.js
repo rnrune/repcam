@@ -256,6 +256,70 @@ const inView = (p, sel) => p.evaluate(s => { const b = document.querySelector(s)
       ok(errs.length === 0, 'M: ingen sidefeil ' + JSON.stringify(errs));
       await ctx.close();
     }
+    // ---- N (9.2): supersett ----
+    {
+      ({ ctx, p, errs } = await open());
+      const n0 = (await jget(p, 'repcam.sets')).length;
+      ok(await p.isVisible('#ssBtn') && (await p.textContent('#ssBtn')).includes('Supersett'), 'N: «Supersett»-valg finnes i øvelsesvelgeren');
+      await p.click('#ssBtn'); await p.waitForTimeout(300);
+      ok(await p.isDisabled('#ssStart'), 'N: «Start supersett» er av før to øvelser er valgt');
+      await p.click('#sheet .exrecent [data-ex="benkpress"]'); await p.waitForTimeout(100);
+      ok(await p.isDisabled('#ssStart'), 'N: fortsatt av med én øvelse');
+      await p.click('#sheet .exrecent [data-ex="pullups"]'); await p.waitForTimeout(100);
+      ok(!(await p.isDisabled('#ssStart')), 'N: på med to øvelser');
+      ok(/Benkpress/.test(await p.textContent('#ssSel')) && /Pull-ups/.test(await p.textContent('#ssSel')), 'N: valgene vises i rekkefølge: ' + (await p.textContent('#ssSel')));
+      await p.screenshot({ path: SHOTS + '/22-supersett-velg.png' });
+      await p.click('#ssStart'); await p.waitForTimeout(300);
+      const tag = () => p.textContent('#ssTag').then(x => x.replace(/\s+/g, ' ').trim());
+      ok(await p.isVisible('#logState') && /Benkpress/.test(await p.textContent('#lTitle')), 'N: supersettet starter på første øvelse (Benkpress)');
+      ok(/Supersett 1\/2/.test(await tag()) && /neste: Pull-ups/.test(await tag()), 'N: etikett viser at det er supersett og hvilken som er aktiv: ' + (await tag()));
+      ok((await p.$$eval('#chips .chip', e => e.map(x => x.textContent.replace(/\s+/g, ' ').trim()))).length === 2, 'N: bare de to øvelsene i supersettet vises som bytteknapper');
+      ok((await p.inputValue('#lKg')) === '80' && (await p.inputValue('#lReps')) === '8', 'N: Benkpress forhåndsutfylt 80 × 8');
+      await p.click('#saveSet'); await p.waitForTimeout(250);
+      ok(/Pull-ups/.test(await p.textContent('#lTitle')) && /Supersett 2\/2/.test(await tag()) && /neste: Benkpress/.test(await tag()), 'N: etter ett sett byttes det automatisk til Pull-ups: ' + (await tag()));
+      ok((await p.inputValue('#lKg')) === '0' && (await p.inputValue('#lReps')) === '5', 'N: Pull-ups forhåndsutfylt fra siste verdi (kroppsvekt × 5)');
+      await p.screenshot({ path: SHOTS + '/23-supersett-aktiv-pullups.png' });
+      await p.waitForTimeout(700); await p.click('#saveSet'); await p.waitForTimeout(250);
+      ok(/Benkpress/.test(await p.textContent('#lTitle')) && /Supersett 1\/2/.test(await tag()), 'N: tilbake til Benkpress (A→B→A)');
+      await p.waitForTimeout(700); await p.click('#saveSet'); await p.waitForTimeout(250);
+      await p.waitForTimeout(700); await p.click('#saveSet'); await p.waitForTimeout(250);
+      let all = await jget(p, 'repcam.sets'), mine = all.slice(n0);
+      ok(mine.map(x => x.exercise).join() === 'benkpress,pullups,benkpress,pullups', 'N: lagret A,B,A,B: ' + mine.map(x => x.exercise).join());
+      ok(mine.every(x => x.ss && x.ss === mine[0].ss), 'N: alle fire sett har samme supersett-id');
+      ok(/Benkpress/.test(await p.textContent('#lTitle')), 'N: fire sett (4 trykk totalt) og vi står på Benkpress igjen');
+      await p.reload(); await p.waitForTimeout(500);
+      ok(await p.isVisible('#logState') && /Benkpress/.test(await p.textContent('#lTitle')) && /Supersett 1\/2/.test(await tag()), 'N: supersettet og aktiv øvelse overlever omlasting');
+      await p.click('#undo'); await p.waitForTimeout(250);
+      ok(/Pull-ups/.test(await p.textContent('#lTitle')) && (await jget(p, 'repcam.sets')).length === n0 + 3, 'N: angre tar bort siste sett og stiller tilbake til den øvelsen (Pull-ups)');
+      await p.waitForTimeout(700); await p.click('#saveSet'); await p.waitForTimeout(250); // lagre pull-ups igjen
+      await p.click('#nextEx'); await p.waitForTimeout(300);
+      const act = await jget(p, 'repcam.active');
+      ok(!act.ss && act.done.includes('benkpress') && act.done.includes('pullups'), 'N: «Neste øvelse» avslutter supersettet og merker begge ferdige: ' + JSON.stringify(act.done));
+      ok(await p.isVisible('#pickState') && (await p.$$('#pickGrid .pbtn.done')).length >= 2, 'N: velgeren viser begge som ferdige');
+      await p.screenshot({ path: SHOTS + '/24-supersett-ferdig-neste.png' });
+      // vanlig øvelse etter supersettet er helt vanlig igjen
+      await p.click('#pickGrid [data-ex="knebøy"]'); await p.waitForTimeout(250);
+      ok(!(await p.isVisible('#ssTag')), 'N: etter supersettet: ingen supersett-etikett på vanlig øvelse');
+      await p.click('#saveSet'); await p.waitForTimeout(250);
+      ok(/Knebøy/.test(await p.textContent('#lTitle')), 'N: vanlig øvelse bytter ikke automatisk');
+      // Historikk: supersettet er én blokk
+      await p.click('#endBtn'); await p.click('#endBtn'); await p.waitForTimeout(400);
+      if (await p.isVisible('#sumOk')) await p.click('#sumOk');
+      ok(!(await jget(p, 'repcam.active')), 'N: Avslutt økt: ingen aktiv økt (og ingen supersett-rest)');
+      await p.click('#tabs [data-v="historikk"]'); await p.waitForTimeout(250);
+      if (!(await p.$('#histList details.sess[open]'))) { await p.click('#histList details.sess summary'); await p.waitForTimeout(200); }
+      await p.click('#histList details.sess[open] .roset'); await p.waitForTimeout(250);
+      const bn = await p.$$eval('#histList details.sess[open] .blkname', e => e.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
+      ok(bn.length === 2 && /Supersett.*Benkpress.*Pull-ups.*4 sett/.test(bn[0]) && /Knebøy/.test(bn[1]), 'N: Historikk: supersettet er én blokk: ' + bn.join(' | '));
+      await p.locator('#histList details.sess[open]').first().screenshot({ path: SHOTS + '/25-supersett-historikk-endre-rekkefolge.png' });
+      await p.locator('#histList .blkrow').nth(1).locator('.mvb[data-mv="-1"]').click(); await p.waitForTimeout(250);
+      await p.click('#histList .rodone'); await p.waitForTimeout(250);
+      const ord = await p.$$eval('#histList details.sess[open] .setrow', r => r.map(x => x.textContent.trim().split(' ')[1]));
+      ok(ord.join() === 'Knebøy,Benkpress,Pull-ups,Benkpress,Pull-ups', 'N: supersett-blokka flyttes samlet og beholder A,B,A,B: ' + ord.join());
+      await p.locator('#histList details.sess[open]').first().screenshot({ path: SHOTS + '/26-supersett-historikk-flyttet.png' });
+      ok(errs.length === 0, 'N: ingen sidefeil ' + JSON.stringify(errs));
+      await ctx.close();
+    }
     // ---- I: glemt økt fra 8.x (2 t gammel) lukkes og sendes til Strava ----
     const seen = Date.now() - 2 * 3600e3, start = new Date(seen - 20 * 60e3).toISOString();
     const old = { id: 's-gammel', start, seen, manualEx: 'curl', camera: { a: 1 } };

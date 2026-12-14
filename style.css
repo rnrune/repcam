@@ -131,3 +131,10 @@ details.sess[open] .chev{transform:rotate(90deg)}
 .blkname{flex:1;min-width:0;font-size:15px}
 .mvb{flex:none;width:48px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--chip);color:var(--tx);font-size:18px;padding:0}.mvb:disabled{opacity:.25}
 .rohint{margin:4px 0 6px}.roset,.rodone{flex:1;margin-top:8px}
+
+/* 9.2: supersett */
+.sstag{margin:0 0 6px;padding:8px 12px;border-radius:12px;background:rgba(255,90,60,.14);border:1px solid var(--acc);font-weight:700;font-size:15px}
+.chip.ssm.on{border-color:var(--acc);background:rgba(255,90,60,.2)}
+.sssel{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0;min-height:34px}.ssp{padding:6px 10px;border-radius:999px;background:var(--chip);border:1px solid var(--acc);font-weight:650;font-size:14px}.ssar{color:var(--mu)}
+#ssBtn{margin-top:8px}
+.sdet .row{flex-wrap:wrap;gap:8px}.sdet .row .ghost{flex:1 1 42%}.sdet .row .sessdel{flex:none;margin:8px 0 0 auto}

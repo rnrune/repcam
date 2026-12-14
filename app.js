@@ -162,7 +162,7 @@ function choose(id) {
   if (sel && ctlFor === sel) saveDraft();
   sel = id; ctlFor = null; pickFrom = null;
   if (!store.active()) store.startSession();
-  store.touchActive({ ex: id, pick: null, seen: Date.now() }); lastAct = Date.now();
+  store.touchActive({ ex: id, pick: null, ss: null, seen: Date.now() }); lastAct = Date.now(); // å velge en øvelse vanlig avslutter et eventuelt supersett
   wake.on();
   renderLogg(); window.scrollTo(0, 0);
 }
@@ -196,8 +196,10 @@ function renderLogg() {
   if (!sel) { renderPick(); return; }
   // bytteknapper: mest brukte (fast rekkefølge mens økta varer) + valgt øvelse + «alle»
   const ids = topEx().includes(sel) ? topEx() : [sel, ...topEx()].slice(0, 7);
-  const doneNow = Logg.doneList(store);
-  $('chips').innerHTML = ids.map(id => `<button class="chip ${id === sel ? 'on' : ''}${doneNow.includes(id) ? ' done' : ''}" data-ex="${id}">${doneNow.includes(id) ? '<span class="chk">✓</span> ' : ''}${icon(id)} ${esc(exName(id))}</button>`).join('') + `<button class="chip more" data-all="1" aria-label="${esc(L.t('lg.all'))}">＋</button>`;
+  const doneNow = Logg.doneList(store), ss = Logg.ssOf(store);
+  $('ssTag').hidden = !ss;
+  if (ss) { const i = ss.list.indexOf(sel); $('ssTag').textContent = '🔁 ' + L.t('lg.ssTag', { i: i + 1, n: ss.list.length, next: exName(ss.list[(i + 1) % ss.list.length]) }); }
+  $('chips').innerHTML = ss ? ss.list.map((id, k) => '<button class="chip ssm' + (id === sel ? ' on' : '') + '" data-ex="' + id + '">' + (k + 1) + ' ' + icon(id) + ' ' + esc(exName(id)) + '</button>').join('') :  ids.map(id => `<button class="chip ${id === sel ? 'on' : ''}${doneNow.includes(id) ? ' done' : ''}" data-ex="${id}">${doneNow.includes(id) ? '<span class="chk">✓</span> ' : ''}${icon(id)} ${esc(exName(id))}</button>`).join('') + `<button class="chip more" data-all="1" aria-label="${esc(L.t('lg.all'))}">＋</button>`;
   if (ctlFor !== sel) {
     const p = nextVals(sel);
     $('kgBox').innerHTML = stepper('lKg', p.kg, Logg.STEP_KG, x => L.nf(x, 2), { big: true });
@@ -217,28 +219,52 @@ function renderLogg() {
   disarmEnd();
 }
 $('pickGrid').onclick = e => { const b = e.target.closest('[data-ex]'); if (b) choose(b.dataset.ex); };
-$('chips').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.all) return openAll(); if (b.dataset.ex !== sel) choose(b.dataset.ex); };
+$('chips').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.all) return openAll(); const ss = Logg.ssOf(store); if (ss && ss.list.includes(b.dataset.ex)) return ssGo(b.dataset.ex); if (b.dataset.ex !== sel) choose(b.dataset.ex); };
 $('allEx').onclick = openAll;
 function openAll() {
   openSheet(`<h3>${L.t('w.pick')}</h3>${exGrid(sel, topEx())}`);
   wireEx($('sheet'), id => { closeSheet(); choose(id); });
 }
 $('setList').onclick = e => { const r = e.target.closest('.setrow'); if (r) openEdit(r.dataset.ts, renderLogg); };
+// 9.2 supersett: bytt til en øvelse i supersettet uten å avslutte det
+function ssGo(id) { if (sel && ctlFor === sel) saveDraft(); sel = id; ctlFor = null; pickFrom = null; store.touchActive({ ex: id, seen: Date.now() }); renderLogg(); window.scrollTo(0, 0); }
+function openSuperset() {
+  let pickList = [];
+  openSheet('<h3>🔁 ' + L.t('lg.ssTitle') + '</h3><div class="muted small">' + L.t('lg.ssHint') + '</div><div class="sssel" id="ssSel"></div>' + exGrid(null, topEx()) +
+    '<div class="sheetfoot"><button class="grad" id="ssStart" disabled>' + L.t('lg.ssStart') + '</button><div class="btns"><button class="ghost" id="ssNo">' + L.t('edit.cancel') + '</button></div></div>');
+  const sh = $('sheet'), paint = () => {
+    sh.querySelectorAll('.exgrid button').forEach(b => b.classList.toggle('on', pickList.includes(b.dataset.ex)));
+    const se = sh.querySelector('.exsel'); if (se) se.textContent = '';
+    $('ssSel').innerHTML = pickList.map((id, k) => '<span class="ssp">' + (k + 1) + ' ' + icon(id) + ' ' + esc(exName(id)) + '</span>').join('<span class="ssar">→</span>') + (pickList.length ? '<span class="ssar">→ 1</span>' : '');
+    $('ssStart').disabled = pickList.length < 2;
+  };
+  wireEx(sh, id => { if (!id) return; pickList = pickList.includes(id) ? pickList.filter(x => x !== id) : [...pickList, id]; paint(); });
+  $('ssNo').onclick = closeSheet;
+  $('ssStart').onclick = () => {
+    if (pickList.length < 2) return; closeSheet();
+    if (!Logg.startSuperset(store, pickList)) return;
+    sel = pickList[0]; ctlFor = null; pickFrom = null; lastAct = Date.now(); wake.on(); renderLogg(); window.scrollTo(0, 0);
+  };
+}
+$('ssBtn').onclick = openSuperset;
 $('saveSet').onclick = () => {
   const now = Date.now(); if (!sel || now - lastSave < SAVE_GUARD_MS) return;
   saveDraft(); const v = drafts[sel];
-  const rec = Logg.saveSet(store, LS, sel, v.kg, v.reps, new Date(now));
+  const ss = Logg.ssOf(store), rec = Logg.saveSet(store, LS, sel, v.kg, v.reps, new Date(now), ss && ss.list.includes(sel) ? { ss: ss.id } : undefined);
   if (!rec) { toast(L.t('lg.needReps')); return; }
   Logg.unmarkDone(store, sel);
   lastSave = now; lastAct = now; wake.on(); navigator.vibrate?.(12);
   const n = Logg.sessionSets(store, sel).length;
   toast(L.t('lg.savedToast', { n, r: rec.reps, kg: L.kgf(rec.kg) }), doUndo);
+  const nx = ss && Logg.ssNext(store, sel); // supersett: videre til neste øvelse, ferdig utfylt med dens siste verdier
+  if (nx) { sel = nx; ctlFor = null; store.touchActive({ ex: nx, seen: now }); }
   renderLogg();
 };
 // 9.1 «Neste øvelse»: kvitterer øvelsen som ferdig (bare hvis den har sett) og åpner velgeren med forslag. Lagrer ALDRI et sett.
 $('nextEx').onclick = () => {
   if (!sel) return;
-  const from = sel; saveDraft();
+  saveDraft(); const ls0 = Logg.lastSet(store), from = Logg.ssOf(store) && ls0 ? (ls0.exercise || sel) : sel;
+  if (Logg.ssOf(store)) Logg.finishSuperset(store); // supersett: alle øvelsene med sett merkes ferdige
   Logg.markDone(store, from);
   pickFrom = from; sel = null; ctlFor = null; lastAct = Date.now();
   store.touchActive({ pick: from, seen: lastAct });
@@ -249,6 +275,7 @@ $('undo').onclick = doUndo;
 function doUndo() {
   const s = Logg.undoLast(store); if (!s) return;
   stravaResync(s.sessionId); lastAct = Date.now();
+  const ss = Logg.ssOf(store); if (ss && ss.list.includes(s.exercise)) { delete drafts[s.exercise]; sel = s.exercise; ctlFor = null; store.touchActive({ ex: sel }); } // supersett: ett steg tilbake
   toast(L.t('lg.undone', { ex: exName(s.exercise || 'knebøy'), r: s.reps, kg: L.kgf(s.kg) }));
   renderLogg();
 }
@@ -305,7 +332,7 @@ function reorderRows(s) {
   const bl = Logg.blocks(s.sets);
   return '<div class="muted small rohint">' + L.t('hist.reorderHint') + '</div>' + bl.map((b, k) => {
     const first = b.sets[0].timestamp, reps = b.sets.reduce((t, x) => t + (+x.reps || 0), 0);
-    return '<div class="blkrow" data-blk="' + esc(first) + '"><span class="blkname">' + icon(b.ex) + ' ' + esc(exName(b.ex)) + ' <b>' + L.t('sets', { n: b.sets.length }) + '</b> <span class="muted">· ' + L.t('reps', { n: reps }) + '</span></span>' +
+    return '<div class="blkrow" data-blk="' + esc(first) + '"><span class="blkname">' + (b.ss ? '🔁 ' + L.t('hist.ss') + ' · ' + b.exs.map(e => icon(e) + ' ' + esc(exName(e))).join(' + ') : icon(b.ex) + ' ' + esc(exName(b.ex))) + ' <b>' + L.t('sets', { n: b.sets.length }) + '</b> <span class="muted">· ' + L.t('reps', { n: reps }) + '</span></span>' +
       '<button class="mvb" data-mv="-1" data-ts="' + esc(first) + '" data-sid="' + esc(s.id) + '" aria-label="' + L.t('hist.up') + '"' + (k === 0 ? ' disabled' : '') + '>▲</button>' +
       '<button class="mvb" data-mv="1" data-ts="' + esc(first) + '" data-sid="' + esc(s.id) + '" aria-label="' + L.t('hist.down') + '"' + (k === bl.length - 1 ? ' disabled' : '') + '>▼</button></div>';
   }).join('');
