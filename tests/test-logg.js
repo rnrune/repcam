@@ -109,4 +109,72 @@ eq([Logg.cleanKg('82,5'), Logg.cleanKg(-3), Logg.cleanKg(5000), Logg.cleanReps('
   const ls9 = mem({ ...fx, 'repcam.schema': '9', 'repcam.active': JSON.stringify({ id: 's-x', start: '2026-12-14T10:00:00.000Z', ex: 'dips' }) });
   eq(Logg.doneList(Store.createStore(ls9)), [], 'økt fra 9.0 uten done-felt: tom liste, ingen feil');
 }
+
+// ---- 9.2 funksjon 1: endre rekkefølge i Historikk ----
+{
+  const Strava = require(ROOT + '/strava.js'), I18n = require(ROOT + '/i18n.js'), L = I18n.create('nb');
+  const l = mem(fixture()), st = Store.createStore(l), SID = 's-mj4g4h'; // benkpress, knebøy, dips, roing (flere sett per øvelse)
+  const mine = () => st.sessions().find(x => x.id === SID).sets;
+  const exs = () => Logg.blocks(mine()).map(b => b.ex);
+  const cnt = () => Logg.blocks(mine()).map(b => b.sets.length);
+  const tsList = () => mine().map(x => x.timestamp);
+  const first = k => Logg.blocks(mine())[k].sets[0].timestamp;
+  const before = tsList(), nBefore = st.sets().length, c0 = cnt(), otherBefore = JSON.stringify(st.sessions().filter(x => x.id !== SID).map(x => x.sets));
+  eq(exs(), ['benkpress', 'knebøy', 'dips', 'roing'], 'startrekkefølge (blokker)');
+  eq(Logg.moveBlock(st, SID, first(2), -1), true, 'dips opp ett steg');
+  eq(exs(), ['benkpress', 'dips', 'knebøy', 'roing'], 'dips kommer før knebøy');
+  eq(cnt(), [c0[0], c0[2], c0[1], c0[3]], 'alle settene fulgte med blokka (antall per blokk)');
+  eq(tsList(), before, 'økta har nøyaktig de samme tidsstemplene (bare fordelt på nytt)');
+  ok(st.sets().length === nBefore, 'ingen sett mistet eller duplisert');
+  eq(JSON.stringify(st.sessions().filter(x => x.id !== SID).map(x => x.sets)), otherBefore, 'andre økter er urørt');
+  eq(st.sets().filter(x => x.sessionId === SID).map(x => x.exercise), mine().map(x => x.exercise), 'rekkefølgen i lagringa (array) = rekkefølgen etter tid');
+  eq(Logg.moveBlock(st, SID, first(0), -1), false, 'øverste kan ikke flyttes opp');
+  eq(Logg.moveBlock(st, SID, first(3), 1), false, 'nederste kan ikke flyttes ned');
+  eq(Logg.moveBlock(st, 'finnes-ikke', first(0), 1), false, 'ukjent økt gjør ingenting');
+  eq(exs(), ['benkpress', 'dips', 'knebøy', 'roing'], '(uendret etter ugyldige flyttinger)');
+  eq(Logg.moveBlock(st, SID, first(3), -1), true, 'roing opp');
+  eq(exs(), ['benkpress', 'dips', 'roing', 'knebøy'], 'roing før knebøy');
+  eq(Logg.moveBlock(st, SID, first(3), -1), true, 'og knebøy opp igjen');
+  eq(exs(), ['benkpress', 'dips', 'knebøy', 'roing'], 'tilbake til dips, knebøy, roing');
+  // Strava: økta ligger i køa (venter) – etter flytting følger kø, beskrivelse og treningsfil den viste rekkefølgen
+  const T0 = Date.parse('2026-12-14T10:00:00Z');
+  l.setItem('repcam.strava.tok', JSON.stringify({ access_token: 'FAKE', refresh_token: 'FAKE', expires_at: 4102444800, athlete: 'x' }));
+  const cl = Strava.createClient({ ls: l, fetch: () => { throw new Error('ingen nettverk'); }, config: { clientId: '1', workerUrl: 'https://w.example/' }, now: () => T0 });
+  const sess = st.sessions().find(x => x.id === SID);
+  cl.enqueue({ id: SID, start: sess.start, end: sess.end, sets: mine(), reps: sess.reps, volume: sess.volume, count: mine().length });
+  Logg.moveBlock(st, SID, first(2), -1); // knebøy opp: benkpress, dips→ knebøy før dips
+  cl.update(SID, mine());
+  const q = JSON.parse(l.getItem('repcam.strava.queue')).find(x => x.id === SID);
+  eq(q.sets.map(x => x.exercise), mine().map(x => x.exercise), 'Strava-køa har settene i vist rekkefølge');
+  ok(q.sets.every((x, i) => i === 0 || Date.parse(q.sets[i - 1].t) < Date.parse(x.t)), 'Strava: tidene stiger i vist rekkefølge');
+  const names = Strava.describe(q.sets, L.exName, L.kgf).split('\n').slice(1, -1).map(x => x.split(':')[0]);
+  eq(names.filter((x, i) => x !== names[i - 1]), exs().map(e => L.exName(e)), 'Strava-beskrivelsen lister øvelsene i vist rekkefølge');
+  eq(Strava.strengthFile(q).sets.length, mine().length, 'treningsfila har alle settene');
+  // blokk med flere sett flyttes samlet; manuelt lagt til sett havner sist og kan flyttes opp
+  const ls2 = mem(fixture()), s2 = Store.createStore(ls2);
+  s2.startSession(new Date('2026-12-14T10:00:00Z'));
+  [['benkpress', 80], ['benkpress', 80], ['dips', 0], ['dips', 0], ['dips', 0]].forEach(([e, k], i) => Logg.saveSet(s2, ls2, e, k, 8, new Date(Date.UTC(2026, 11, 14, 10, i))));
+  const aid = s2.active().id; s2.endSession(new Date('2026-12-14T10:30:00Z'));
+  const ss2 = () => s2.sessions().find(x => x.id === aid).sets, m2 = () => ss2().map(x => x.exercise);
+  eq(Logg.blocks(ss2()).map(b => b.sets.length), [2, 3], 'blokker 2 + 3 sett');
+  Logg.moveBlock(s2, aid, ss2()[2].timestamp, -1);
+  eq(m2(), ['dips', 'dips', 'dips', 'benkpress', 'benkpress'], 'dips-blokka (3 sett) flyttes samlet foran benkpress');
+  s2.addSetTo(aid, { exercise: 'benkpress', reps: 6, kg: 80 });
+  eq(m2(), ['dips', 'dips', 'dips', 'benkpress', 'benkpress', 'benkpress'], 'nytt (manuelt) benkpress-sett havner sist, i benkpress-blokka');
+  Logg.moveBlock(s2, aid, ss2()[0].timestamp, 1);
+  eq(m2(), ['benkpress', 'benkpress', 'benkpress', 'dips', 'dips', 'dips'], 'flytt ned: blokkene bytter plass');
+  ok(ss2().every(x => x.sessionId === aid), 'alle sett beholder økt-id');
+  // manuelt sett i en annen øvelse havner sist; ett trykk opp flytter det forbi forrige blokk
+  s2.addSetTo(aid, { exercise: 'curl', reps: 10, kg: 15 });
+  Logg.moveBlock(s2, aid, ss2()[6].timestamp, -1);
+  eq(m2(), ['benkpress', 'benkpress', 'benkpress', 'curl', 'dips', 'dips', 'dips'], 'manuelt curl-sett flyttet opp mellom blokkene');
+  // eldre (legacy) sett uten sessionId kan også flyttes uten at sessionId skrives inn
+  const legacy = mem({ 'repcam.sets': JSON.stringify([
+    { exercise: 'knebøy', reps: 5, kg: 100, timestamp: '2026-01-05T10:00:00.000Z' },
+    { exercise: 'dips', reps: 8, kg: 0, timestamp: '2026-01-05T10:10:00.000Z' }]) });
+  const sl2 = Store.createStore(legacy), lid = sl2.sessions()[0].id;
+  eq(Logg.moveBlock(sl2, lid, '2026-01-05T10:10:00.000Z', -1), true, 'legacy-økt (uten sessionId) kan flyttes');
+  eq(sl2.sessions()[0].sets.map(x => x.exercise), ['dips', 'knebøy'], 'legacy: dips først');
+  ok(!('sessionId' in sl2.sets()[0]) && !('sessionId' in sl2.sets()[1]), 'legacy-sett får ikke sessionId skrevet inn');
+}
 done('test-logg');

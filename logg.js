@@ -56,6 +56,33 @@
     if (ok(a.ex)) return a.ex; if (ok(a.manualEx)) return a.manualEx;
     const l = lastSet(store); return l && ok(exOf(l)) ? exOf(l) : null;
   }
+  // ---- 9.2: endre rekkefølge på øvelsene i en økt (Historikk) ----
+  // En «blokk» = sammenhengende sett i samme øvelse. Flytter man en blokk, følger alle settene med.
+  // Rekkefølgen lagres ved at økta beholder de samme tidsstemplene, men fordelt på settene i ny rekkefølge
+  // (tidsstempelet er settets id, og alt annet – Historikk, Strava, forhåndsutfylling – leser rekkefølgen fra det).
+  const blockKey = s => 'ex:' + exId(s);
+  function blocks(sets) {
+    const out = [];
+    for (const s of (sets || []).slice().sort((x, y) => tsOf(x) - tsOf(y))) {
+      const k = blockKey(s), b = out[out.length - 1];
+      if (b && b.key === k) b.sets.push(s); else out.push({ key: k, ex: exId(s), sets: [s] });
+    }
+    return out;
+  }
+  // Flytter blokken som inneholder settet 'ts' ett steg opp (dir -1) eller ned (dir +1). Returnerer true hvis noe ble flyttet.
+  function moveBlock(store, sid, ts, dir) {
+    const sess = store.sessions().find(x => x.id === sid); if (!sess) return false;
+    const bl = blocks(sess.sets), i = bl.findIndex(b => b.sets.some(s => s.timestamp === ts)), j = i + (dir < 0 ? -1 : 1);
+    if (i < 0 || j < 0 || j >= bl.length) return false;
+    [bl[i], bl[j]] = [bl[j], bl[i]];
+    const slots = sess.sets.map(s => s.timestamp), order = bl.flatMap(b => b.sets), map = new Map();
+    order.forEach((s, k) => map.set(s.timestamp, slots[k]));
+    const all = store.sets(), idx = [];
+    all.forEach((r, n) => { if (r && map.has(r.timestamp) && (!r.sessionId || r.sessionId === sid)) idx.push(n); });
+    const recs = idx.map(n => ({ ...all[n], timestamp: map.get(all[n].timestamp) })).sort((x, y) => tsOf(x) - tsOf(y));
+    idx.forEach((n, k) => { all[n] = recs[k]; });
+    store.save('repcam.sets', all); return true;
+  }
   // ---- 9.1: «Neste øvelse» ----
   const exId = s => (s && s.exercise) || 'knebøy';
   // Rekkefølgen øvelsene ble gjort i, per økt: [{ id, seq: [øvelse, ...] }], eldste økt først. Sammenhengende like slås sammen.
@@ -109,6 +136,6 @@
   function unmarkDone(store, ex) { const d = doneList(store); if (!d.includes(ex)) return false; store.touchActive({ done: d.filter(x => x !== ex) }); return true; }
   // +/- med fast steg (kg 2,5), aldri under 0.
   const bump = (v, dir, step) => Math.max(0, round2((+v || 0) + dir * step));
-  const lib = { DEFAULT_KG, DEFAULT_REPS, STEP_KG, PAD, topExercises, latestSet, prefill, saveSet, sessionSets, lastSet, undoLast, currentEx, bump, cleanKg, cleanReps, sessionSeqs, suggestNext, doneList, markDone, unmarkDone };
+  const lib = { DEFAULT_KG, DEFAULT_REPS, STEP_KG, PAD, topExercises, latestSet, prefill, saveSet, sessionSets, lastSet, undoLast, currentEx, bump, cleanKg, cleanReps, sessionSeqs, suggestNext, blocks, moveBlock, doneList, markDone, unmarkDone };
   if (typeof module !== 'undefined') module.exports = lib; else root.Logg = lib;
 })(this);

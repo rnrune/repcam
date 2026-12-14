@@ -300,6 +300,17 @@ function stravaBadge(id) {
 }
 const openSess = new Set(JSON.parse(sessionStorage.getItem('repcam.openSess') || '[]'));
 document.addEventListener('toggle', e => { const d = e.target; if (!d.matches?.('details.sess')) return; d.open ? openSess.add(d.dataset.sid) : openSess.delete(d.dataset.sid); sessionStorage.setItem('repcam.openSess', JSON.stringify([...openSess])); }, true);
+const reorderSess = new Set(); // økter i «Endre rekkefølge»-modus (bare i minnet)
+function reorderRows(s) {
+  const bl = Logg.blocks(s.sets);
+  return '<div class="muted small rohint">' + L.t('hist.reorderHint') + '</div>' + bl.map((b, k) => {
+    const first = b.sets[0].timestamp, reps = b.sets.reduce((t, x) => t + (+x.reps || 0), 0);
+    return '<div class="blkrow" data-blk="' + esc(first) + '"><span class="blkname">' + icon(b.ex) + ' ' + esc(exName(b.ex)) + ' <b>' + L.t('sets', { n: b.sets.length }) + '</b> <span class="muted">· ' + L.t('reps', { n: reps }) + '</span></span>' +
+      '<button class="mvb" data-mv="-1" data-ts="' + esc(first) + '" data-sid="' + esc(s.id) + '" aria-label="' + L.t('hist.up') + '"' + (k === 0 ? ' disabled' : '') + '>▲</button>' +
+      '<button class="mvb" data-mv="1" data-ts="' + esc(first) + '" data-sid="' + esc(s.id) + '" aria-label="' + L.t('hist.down') + '"' + (k === bl.length - 1 ? ' disabled' : '') + '>▼</button></div>';
+  }).join('');
+}
+function moveBlk(btn, rerender) { const sid = btn.dataset.sid; if (Logg.moveBlock(store, sid, btn.dataset.ts, +btn.dataset.mv)) { stravaResync(sid); } rerender?.(); }
 function sessionCard(s) {
   const live = store.active()?.id === s.id, mins = Math.max(1, Math.round((new Date(live ? Date.now() : s.end) - new Date(s.start)) / 60e3));
   const groups = Store.groupByExercise(s.sets);
@@ -308,10 +319,10 @@ function sessionCard(s) {
   return `<details class="card sess"${openSess.has(s.id) ? ' open' : ''} data-sid="${esc(s.id)}"><summary><div class="row"><b>${esc(day)} · ${L.hm(s.start)}–${live ? '…' : L.hm(s.end)}</b><span class="muted">${L.t('sess.min', { n: mins })} · ${L.nf(s.volume)} kg</span><span class="chev">›</span></div>
     <div class="sxl">${exLine}</div><div class="row small">${stravaBadge(s.id)}<span class="muted" style="margin-left:auto">${L.t('sets', { n: s.sets.length })}</span></div></summary>
     <div class="sdet">
-    ${s.sets.map(x => `<div class="setrow" data-ts="${esc(x.timestamp)}" role="button" tabindex="0"><span>${icon(x.exercise)} ${esc(exName(x.exercise || 'knebøy'))} · <b>${L.t('reps', { n: x.reps })}</b> × ${L.kgf(x.kg)}</span><span class="muted">✎</span></div>`).join('')}
-    ${live ? '' : `<div class="row"><button class="ghost addset" data-sadd="${esc(s.id)}">＋ ${L.t('hist.addSet')}</button>${strava.connected() ? `<button class="ghost supd" data-supd="${esc(s.id)}">⟳ ${L.t('sup.btn')}</button>` : ''}<button class="ghost sessdel" data-sdel="${esc(s.id)}" aria-label="${L.t('sdel.btn')}" title="${L.t('sdel.btn')}">🗑</button></div>`}</div></details>`;
+    ${reorderSess.has(s.id) && !live ? reorderRows(s) : s.sets.map(x => `<div class="setrow" data-ts="${esc(x.timestamp)}" role="button" tabindex="0"><span>${icon(x.exercise)} ${esc(exName(x.exercise || 'knebøy'))} · <b>${L.t('reps', { n: x.reps })}</b> × ${L.kgf(x.kg)}</span><span class="muted">✎</span></div>`).join('')}
+    ${live ? '' : reorderSess.has(s.id) ? `<div class="row"><button class="grad rodone" data-sro="${esc(s.id)}">${L.t('hist.reorderDone')}</button></div>` : `<div class="row"><button class="ghost addset" data-sadd="${esc(s.id)}">＋ ${L.t('hist.addSet')}</button>${Logg.blocks(s.sets).length > 1 ? `<button class="ghost roset" data-sro="${esc(s.id)}">↕ ${L.t('hist.reorder')}</button>` : ''}${strava.connected() ? `<button class="ghost supd" data-supd="${esc(s.id)}">⟳ ${L.t('sup.btn')}</button>` : ''}<button class="ghost sessdel" data-sdel="${esc(s.id)}" aria-label="${L.t('sdel.btn')}" title="${L.t('sdel.btn')}">🗑</button></div>`}</div></details>`;
 }
-function sessClick(e, rerender) { const u = e.target.closest('[data-supd]'); if (u) return stravaRefresh(u.dataset.supd, u, rerender); const d = e.target.closest('[data-sdel]'); if (d) return deleteSession(d.dataset.sdel); const a = e.target.closest('[data-sadd]'); if (a) return openAdd(a.dataset.sadd, rerender); const r = e.target.closest('.setrow'); if (r) openEdit(r.dataset.ts, rerender); }
+function sessClick(e, rerender) { const mv = e.target.closest('[data-mv]'); if (mv) return moveBlk(mv, rerender); const ro = e.target.closest('[data-sro]'); if (ro) { const id = ro.dataset.sro; reorderSess.has(id) ? reorderSess.delete(id) : reorderSess.add(id); return rerender?.(); } const u = e.target.closest('[data-supd]'); if (u) return stravaRefresh(u.dataset.supd, u, rerender); const d = e.target.closest('[data-sdel]'); if (d) return deleteSession(d.dataset.sdel); const a = e.target.closest('[data-sadd]'); if (a) return openAdd(a.dataset.sadd, rerender); const r = e.target.closest('.setrow'); if (r) openEdit(r.dataset.ts, rerender); }
 function renderHist() {
   const ss = store.sessions();
   if (!ss.length) { $('histList').innerHTML = `<div class="card empty"><div class="e">📅</div><b>${L.t('hist.empty')}</b>${L.t('hist.emptySub')}</div>`; return; }

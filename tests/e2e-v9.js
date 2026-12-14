@@ -218,6 +218,44 @@ const inView = (p, sel) => p.evaluate(s => { const b = document.querySelector(s)
       ok(errs.length === 0, 'L: ingen sidefeil ' + JSON.stringify(errs));
       await ctx.close();
     }
+    // ---- M (9.2): endre rekkefølge i Historikk ----
+    {
+      const mkS = (e, i, kg) => ({ exercise: e, reps: 8, kg, sessionId: 'm-x', timestamp: '2026-12-08T17:' + String(10 + i * 3) + ':00.000Z' });
+      const sets = [mkS('benkpress', 0, 80), mkS('benkpress', 1, 80), mkS('dips', 2, 0), mkS('dips', 3, 0), mkS('curl', 4, 15)];
+      const Strava = require(ROOT + '/strava.js'), tok = JSON.stringify({ access_token: 'FAKE', refresh_token: 'FAKE', expires_at: 4102444800, athlete: 'x' });
+      const tmp = { m: { 'repcam.strava.tok': tok }, getItem(k) { return k in this.m ? this.m[k] : null; }, setItem(k, v) { this.m[k] = String(v); }, removeItem(k) { delete this.m[k]; } };
+      Strava.createClient({ ls: tmp, fetch: () => { throw new Error('x'); }, config: { clientId: '1', workerUrl: 'https://w.example/' }, now: () => Date.parse('2026-12-08T18:00:00Z') })
+        .enqueue({ id: 'm-x', start: '2026-12-08T17:10:00.000Z', end: '2026-12-08T17:30:00.000Z', sets, count: 5, reps: 40, volume: 1280 });
+      ({ ctx, p, errs } = await open({ 'repcam.sets': JSON.stringify(sets), 'repcam.sessions': JSON.stringify([{ id: 'm-x', start: '2026-12-08T17:10:00.000Z', end: '2026-12-08T17:30:00.000Z' }]), 'repcam.strava.tok': tok, 'repcam.strava.queue': tmp.m['repcam.strava.queue'] }));
+      await p.click('#tabs [data-v="historikk"]'); await p.waitForTimeout(200);
+      await p.click('#histList details.sess summary'); await p.waitForTimeout(200);
+      const order = () => p.$$eval('#histList details.sess[open] .setrow', r => r.map(x => x.textContent.trim().split(' ')[1]));
+      ok((await order()).join() === 'Benkpress,Benkpress,Dips,Dips,EZ-curl', 'M: historikk viser Benkpress, Benkpress, Dips, Dips, EZ-curl: ' + (await order()).join());
+      ok(!!(await p.$('#histList .roset')), 'M: knappen «Endre rekkefølge» finnes');
+      await p.click('#histList .roset'); await p.waitForTimeout(200);
+      const blks = () => p.$$eval('#histList details.sess[open] .blkrow .blkname', r => r.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
+      ok((await blks()).length === 3 && /Benkpress.*2 sett/.test((await blks())[0]), 'M: reorder-modus viser 3 blokker (benkpress 2 sett først): ' + (await blks()).join(' | '));
+      ok(await p.locator('#histList .blkrow').nth(0).locator('.mvb[data-mv="-1"]').isDisabled(), 'M: øverste blokk har ▲ avslått');
+      const mvb = await p.$eval('#histList .mvb', b => { const r = b.getBoundingClientRect(); return [r.width, r.height]; });
+      ok(mvb[0] >= 44 && mvb[1] >= 44, 'M: pilknappene er store nok å treffe (' + mvb.join('×') + ')');
+      await p.screenshot({ path: SHOTS + '/19-endre-rekkefolge-modus.png' });
+      await p.locator('#histList .blkrow').nth(2).locator('.mvb[data-mv="-1"]').click(); await p.waitForTimeout(250); // curl opp
+      ok(/curl/i.test((await blks())[1]) && /Dips/.test((await blks())[2]), 'M: ▲ på Curl flytter Curl over Dips: ' + (await blks()).join(' | '));
+      await p.locator('#histList .blkrow').nth(0).locator('.mvb[data-mv="1"]').click(); await p.waitForTimeout(250); // benkpress ned
+      ok(/curl/i.test((await blks())[0]) && /Benkpress/.test((await blks())[1]), 'M: ▼ på Benkpress flytter hele blokka (2 sett) ned: ' + (await blks()).join(' | '));
+      await p.screenshot({ path: SHOTS + '/20-endre-rekkefolge-flyttet.png' });
+      await p.click('#histList .rodone'); await p.waitForTimeout(250);
+      ok((await order()).join() === 'EZ-curl,Benkpress,Benkpress,Dips,Dips', 'M: etter «Ferdig» vises settene i ny rekkefølge: ' + (await order()).join());
+      const q = JSON.parse(await p.evaluate(() => localStorage.getItem('repcam.strava.queue'))).find(x => x.id === 'm-x');
+      ok(q && q.sets.map(x => x.exercise).join() === 'curl,benkpress,benkpress,dips,dips', 'M: Strava-køa (ikke sendt ennå) har samme rekkefølge: ' + (q && q.sets.map(x => x.exercise).join()));
+      await p.screenshot({ path: SHOTS + '/21-historikk-ny-rekkefolge.png' });
+      await p.reload(); await p.waitForTimeout(500);
+      await p.click('#tabs [data-v="historikk"]'); await p.waitForTimeout(200);
+      if (!(await p.$('#histList details.sess[open]'))) { await p.click('#histList details.sess summary'); await p.waitForTimeout(200); }
+      ok((await order()).join() === 'EZ-curl,Benkpress,Benkpress,Dips,Dips', 'M: rekkefølgen overlever omlasting');
+      ok(errs.length === 0, 'M: ingen sidefeil ' + JSON.stringify(errs));
+      await ctx.close();
+    }
     // ---- I: glemt økt fra 8.x (2 t gammel) lukkes og sendes til Strava ----
     const seen = Date.now() - 2 * 3600e3, start = new Date(seen - 20 * 60e3).toISOString();
     const old = { id: 's-gammel', start, seen, manualEx: 'curl', camera: { a: 1 } };
