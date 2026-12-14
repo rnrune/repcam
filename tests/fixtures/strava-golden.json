@@ -1,0 +1,89 @@
+{
+ "queue": [
+  {
+   "id": "s-mxn3pz404fzz",
+   "start": "2026-12-14T10:00:00.000Z",
+   "end": "2026-12-14T10:30:00.000Z",
+   "sets": [
+    {
+     "exercise": "benkpress",
+     "reps": 8,
+     "kg": 80,
+     "t": "2026-12-14T10:00:00.000Z"
+    },
+    {
+     "exercise": "benkpress",
+     "reps": 8,
+     "kg": 82.5,
+     "t": "2026-12-14T10:04:00.000Z"
+    },
+    {
+     "exercise": "knebøy",
+     "reps": 5,
+     "kg": 100,
+     "t": "2026-12-14T10:08:00.000Z"
+    },
+    {
+     "exercise": "pullups",
+     "reps": 6,
+     "kg": 0,
+     "t": "2026-12-14T10:12:00.000Z"
+    },
+    {
+     "exercise": "dips",
+     "reps": 10,
+     "kg": 0,
+     "t": "2026-12-14T10:16:00.000Z"
+    }
+   ],
+   "added": 1797244260000,
+   "status": "waiting"
+  }
+ ],
+ "desc": "— Newrun Lift —\nBenkpress: 8 × 80 kg\nBenkpress: 8 × 82,5 kg\nKnebøy: 5 × 100 kg\nPull-ups: 6 × Kroppsvekt\nDips: 10 × Kroppsvekt\nΣ 1800 kg",
+ "file": {
+  "version": "1.0",
+  "start_time": "2026-12-14T10:00:00Z",
+  "utc_offset": 3600,
+  "elapsed_time": 1800,
+  "creator": {
+   "name": "Newrun Lift"
+  },
+  "sets": [
+   {
+    "exercise_type": "BARBELL_BENCH_PRESS",
+    "repetitions": 8,
+    "weight": 80,
+    "start_time": "2026-12-14T10:00:00Z"
+   },
+   {
+    "exercise_type": "BARBELL_BENCH_PRESS",
+    "repetitions": 8,
+    "weight": 82.5,
+    "start_time": "2026-12-14T10:04:00Z"
+   },
+   {
+    "exercise_type": "BARBELL_BACK_SQUAT",
+    "repetitions": 5,
+    "weight": 100,
+    "start_time": "2026-12-14T10:08:00Z"
+   },
+   {
+    "exercise_type": "PULL_UP_GENERIC",
+    "repetitions": 6,
+    "start_time": "2026-12-14T10:12:00Z"
+   },
+   {
+    "exercise_type": "CHEST_DIP",
+    "repetitions": 10,
+    "start_time": "2026-12-14T10:16:00Z"
+   }
+  ]
+ },
+ "summary": {
+  "sets": 5,
+  "reps": 37,
+  "volume": 1800,
+  "durationMin": 30
+ }
+}

@@ -5,21 +5,27 @@
 <meta name="theme-color" content="#f5f6fa" id="tc"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"><link rel="icon" type="image/png" sizes="192x192" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
 <title>Newrun Lift</title>
 <script>(function(){var t=localStorage.getItem('repcam.theme')||'auto';var d=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';})()</script>
-<link rel="stylesheet" href="style.css?v=8.58">
+<link rel="stylesheet" href="style.css?v=9.0">
 </head><body>
 <main id="app">
-<section class="view" id="view-home"><span class="fbPend" id="fbPendHome" style="display:none"></span>
-  <header class="top"><div><div class="greet" id="greet"></div><h1 id="title"></h1></div><a class="avatar" id="avatar" href="#/profil">R</a></header>
-  <button class="hero" id="startOkt"><span class="hero-ic"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
-    <span class="hero-tx"><b data-i="home.start"></b><small data-i="home.startSub"></small></span><span class="hero-arrow">›</span></button>
-  <div class="sec"><h2 data-i="home.today"></h2><span class="muted" id="todayVol"></span></div>
+<section class="view" id="view-logg">
   <div id="stravaNote"></div>
-  <div id="todayList"></div>
-  <div class="sec"><h2 data-i="home.week"></h2></div>
-  <div class="card week"><div class="row"><div><div class="big-num" id="weekTotal">0 kg</div><div class="muted" data-i="home.thisWeek"></div></div><div class="pill" id="weekPct"></div></div>
-  <svg id="weekChart" viewBox="0 0 320 130" class="chart" role="img"></svg></div>
+  <header class="top"><div><div class="greet" id="sessInfo"></div><h1 id="lTitle"></h1></div></header>
+  <div id="pickState">
+    <div class="pgrid" id="pickGrid"></div>
+    <button class="ghost" id="allEx" data-i="lg.all"></button>
+  </div>
+  <div id="logState" hidden>
+    <div class="chips" id="chips"></div>
+    <div class="lab" data-i="lg.kg"></div>
+    <div id="kgBox"></div>
+    <div class="lab" data-i="lg.reps"></div>
+    <div id="repsBox"></div>
+    <div class="sec"><h2 id="listTitle"></h2><span class="muted" id="listVol"></span></div>
+    <div class="card" id="setList"></div>
+    <div class="row2"><button class="ghost" id="undo"></button><button class="ghost" id="endBtn" data-i="w.finish"></button></div>
+  </div>
 </section>
-<section class="view" id="view-ovelser"><header class="top"><h1 data-i="ex.title"></h1></header><p class="muted" data-i="ex.auto"></p><div id="exList"></div></section>
 <section class="view" id="view-historikk"><header class="top"><h1 data-i="hist.title"></h1></header><div id="histList"></div></section>
 <section class="view" id="view-profil"><header class="top"><h1 data-i="prof.title"></h1></header>
   <div class="card prof"><div class="avatar lg" id="avatar2">R</div><div style="flex:1"><input id="pName" class="inp" autocomplete="given-name"><div class="muted" id="profStats"></div></div></div>
@@ -29,55 +35,28 @@
   <div class="sec"><h2 data-i="prof.look"></h2></div>
   <div class="card"><div class="seg" id="themeSeg" role="radiogroup"><button data-t="light" data-i="prof.light"></button><button data-t="dark" data-i="prof.dark"></button><button data-t="auto" data-i="prof.auto"></button></div>
   <div class="muted small" data-i="prof.autoNote"></div></div>
-  <div class="card" id="calmCard"><b data-i="prof.calmUI"></b><div class="muted small" data-i="prof.calmNote"></div>
-    <div class="seg" id="calmSeg" role="radiogroup"><button data-c="on" data-i="prof.calmOn"></button><button data-c="off" data-i="prof.calmOff"></button></div></div>
   <div class="sec"><h2>Strava</h2></div>
   <div class="card" id="stravaCard"></div>
-  <div class="sec"><h2 data-i="fb.sec"></h2></div>
-  <div class="card" id="fbCard"></div>
   <div class="sec"><h2 data-i="prof.data"></h2></div>
   <div class="card"><button class="btn" id="export" data-i="prof.export"></button><div class="muted small" data-i="prof.local"></div></div>
-</section>
-<section class="view" id="view-okt">
-  <div id="stage"><video id="v" playsinline muted autoplay></video><canvas id="c"></canvas></div>
-  <button id="close" class="glass circ" data-ia="a.close">✕</button>
-  <button class="chip glass" id="exChip"><span id="exIc">✨</span> <b id="exName"></b><span class="exTime"> · <span id="elapsed">0:00</span> ▾</span></button><span class="fbPend" id="fbPendOkt" style="display:none"></span>
-  <button id="flip" class="glass circ" data-ia="a.flip">⟲</button>
-  <button id="skelBtn" class="glass circ" data-ia="w.skel" aria-pressed="false">◉</button>
-  <div id="ringwrap"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="7"/><circle id="ring" cx="50" cy="50" r="44" fill="none" stroke="url(#gr)" stroke-width="7" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="276.5"/><defs><linearGradient id="gr"><stop offset="0" stop-color="#ff8a00"/><stop offset="1" stop-color="#ff2d87"/></linearGradient></defs></svg><div id="reps">0</div></div>
-  <div id="hint" data-i="w.hint"></div>
-  <div id="recWarn" class="recwarn" role="status"></div>
-  <div id="camAsk" class="camask glass" style="display:none"></div>
-  <div id="kgAsk" class="camask glass" style="display:none"></div>
-  <div id="toast" class="toast" role="status"><span id="toastTx"></span><button id="tYes" class="tq" aria-label="✓" style="display:none">✓</button><button id="tNo" class="tq" aria-label="✗" style="display:none">✗</button><button id="tUndo" data-i="w.undo"></button><button id="tEdit" data-i="w.edit"></button></div>
-  <div class="wcard glass"><div id="teachBar" class="teachbar" style="display:none"><div class="teachInfo"><span class="teachTag" data-i="teach.tag"></span><span id="teachTx"></span></div><div class="teachBtns"><button class="grad" id="teachDone" data-i="teach.done"></button><button class="grad" id="teachStart" data-i="teach.start"></button><button class="ghost" id="teachNext" data-i="teach.next"></button></div></div><div class="row"><div><div id="setno" class="b22">Sett 1</div><div class="muted small tight" data-i="w.autosave"></div></div>
-    <div class="kg"><button id="minus" data-ia="a.less">−</button><span id="kg" role="button" tabindex="0">20 kg</span><button id="plus" data-ia="a.more">+</button></div></div>
-    <button class="camchip" id="camBtn"></button><div class="btns"><button class="ghost" id="confirm" data-i="w.saveNow"></button><button class="ghost" id="finish" data-i="w.finish"></button><button class="ghost fbmiss" id="fbMiss" data-ia="fb.missed" style="display:none">⚑</button><button class="ghost panel" id="panelBtn" data-ia="w.setsPanel"><span data-i="w.setsPanel"></span> <span class="chev">▾</span></button></div><div id="log"></div></div>
-  <div id="start"><div class="b28" id="startT" data-i="start.title"></div><div id="startTx" data-i="start.text"></div>
-    <button class="grad" id="go" data-i="start.go"></button><div id="status"></div>
-    <div id="help"><div id="helptext"></div><button id="copy" data-i="start.copy"></button></div>
-    <button class="ghost" id="back" data-i="start.back"></button></div>
+  <div class="muted small center" id="ver"></div>
 </section>
 </main>
+<div class="savebar" id="saveBar" hidden><button class="grad" id="saveSet"></button></div>
+<div class="toast" id="toast" role="status"></div>
 <nav id="tabs">
-  <a href="#/" data-v="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span data-i="tab.home"></span></a>
-  <a href="#/ovelser" data-v="ovelser"><svg viewBox="0 0 24 24"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg><span data-i="tab.ex"></span></a>
+  <a href="#/" data-v="logg"><svg viewBox="0 0 24 24"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg><span data-i="tab.log"></span></a>
   <a href="#/historikk" data-v="historikk"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span data-i="tab.hist"></span></a>
   <a href="#/profil" data-v="profil"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span data-i="tab.prof"></span></a>
 </nav>
 <div id="sheetBg" class="sheet-bg"></div>
 <div id="sheet" class="sheet" role="dialog" aria-modal="true"></div>
-<script>if (/[?&]review=1/.test(location.search)) location.replace('review.html');</script>
-<script src="i18n.js?v=8.58"></script>
-<script src="reps.js?v=8.58"></script>
-<script src="rest.js?v=8.58"></script>
-<script src="bar.js?v=8.58"></script>
-<script src="plate.js?v=8.58"></script>
-<script src="store.js?v=8.58"></script>
-<script src="camera.js?v=8.58"></script>
-<script src="strava-config.js?v=8.58"></script>
-<script src="strava.js?v=8.58"></script>
-<script src="wake.js?v=8.58"></script>
-<script src="feedback.js?v=8.58"></script>
-<script type="module" src="app.js?v=8.58"></script>
+<script src="i18n.js?v=9.0"></script>
+<script src="store.js?v=9.0"></script>
+<script src="logg.js?v=9.0"></script>
+<script src="migrate.js?v=9.0"></script>
+<script src="strava-config.js?v=9.0"></script>
+<script src="strava.js?v=9.0"></script>
+<script src="wake.js?v=9.0"></script>
+<script src="app.js?v=9.0"></script>
 </body></html>

@@ -1,347 +1,90 @@
-:root{--bg:#f5f6fa;--card:#fff;--tx:#14151a;--mu:#6b7080;--line:#e8e9ef;--sh:0 6px 24px rgba(20,22,40,.07),0 1px 3px rgba(20,22,40,.05);--acc:#ff5a3c;--g1:#ff8a00;--g2:#ff2d87;--chip:#f0f1f6;--ok:#12a150;--bad:#e5484d;
---ov:rgba(20,20,24,.55);--ovtx:#fff}
+:root{--bg:#f5f6fa;--card:#fff;--tx:#14151a;--mu:#6b7080;--line:#e8e9ef;--sh:0 6px 24px rgba(20,22,40,.07),0 1px 3px rgba(20,22,40,.05);--acc:#ff5a3c;--g1:#ff8a00;--g2:#ff2d87;--chip:#f0f1f6;--ok:#12a150;--bad:#e5484d}
 [data-theme=dark]{--bg:#0d0e12;--card:#17181e;--tx:#f2f3f7;--mu:#9a9fb0;--line:#26282f;--sh:0 6px 24px rgba(0,0,0,.4);--chip:#22242c;--ok:#3ddc84}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;min-height:100%;background:var(--bg);color:var(--tx);font-family:Inter,-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
-button{font:inherit;color:inherit;cursor:pointer}
-.view{display:none;padding:calc(env(safe-area-inset-top) + 18px) calc(env(safe-area-inset-right) + 18px) calc(env(safe-area-inset-bottom) + 96px) calc(env(safe-area-inset-left) + 18px);max-width:560px;margin:0 auto;animation:fade .25s ease}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+[hidden]{display:none!important}
+.view{display:none;padding:calc(env(safe-area-inset-top) + 18px) calc(env(safe-area-inset-right) + 18px) calc(env(safe-area-inset-bottom) + 96px) calc(env(safe-area-inset-left) + 18px);max-width:560px;margin:0 auto;animation:fade .2s ease}
 .view.on{display:block}@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
-.greet{color:var(--mu);font-weight:600;font-size:15px}
+#view-logg.logging{padding-bottom:calc(env(safe-area-inset-bottom) + 190px)}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.greet{color:var(--mu);font-weight:600;font-size:15px;min-height:20px}
 h1{margin:2px 0 0;font-size:28px;letter-spacing:-.02em;font-weight:800}
 h2{margin:0;font-size:18px;font-weight:750;letter-spacing:-.01em}
 .avatar{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;background:linear-gradient(135deg,var(--g1),var(--g2))}
 .avatar.lg{width:56px;height:56px;font-size:22px}
-.muted{color:var(--mu);font-size:14px}.small{font-size:13px;margin-top:10px}
-.hero{width:100%;display:flex;align-items:center;gap:16px;padding:20px;border:0;border-radius:26px;color:#fff;text-align:left;background:linear-gradient(120deg,var(--g1),var(--g2));box-shadow:0 12px 30px rgba(255,60,110,.35);transition:transform .15s}
-.hero:active{transform:scale(.98)}
-.hero-ic{width:58px;height:58px;border-radius:18px;background:rgba(255,255,255,.22);display:grid;place-items:center;flex:none}
-.hero-tx{flex:1;display:flex;flex-direction:column}.hero-tx b{font-size:22px;font-weight:800}.hero-tx small{opacity:.9;font-size:15px;margin-top:2px}
-.hero-arrow{font-size:34px;opacity:.85}
-.sec{display:flex;justify-content:space-between;align-items:baseline;margin:26px 2px 12px}
+.muted{color:var(--mu);font-size:14px}.small{font-size:13px;margin-top:10px}.center{text-align:center;margin:18px 0}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin:22px 2px 10px}
 .card{background:var(--card);border-radius:22px;padding:16px;box-shadow:var(--sh);margin-bottom:12px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.ex{display:flex;align-items:center;gap:12px}
-.ex-ic{width:46px;height:46px;border-radius:14px;background:var(--chip);display:grid;place-items:center;font-size:22px;flex:none}
-.ex-main{flex:1;min-width:0}.ex-main b{display:block;font-size:16px}
-.badge{padding:5px 10px;border-radius:999px;font-weight:750;font-size:13px;color:#fff;background:linear-gradient(120deg,var(--g1),var(--g2))}
-.badge.soft{background:var(--chip);color:var(--mu)}
-.ex-foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
-.spark{width:96px;height:30px}
-.big-num{font-size:30px;font-weight:800;letter-spacing:-.02em}
-.pill{padding:6px 10px;border-radius:999px;font-weight:700;font-size:13px;background:var(--chip);color:var(--mu)}
-.pill.up{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}.pill.down{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
-.chart{width:100%;height:auto;margin-top:10px;display:block}
-.chart text{fill:var(--mu);font-size:11px;font-weight:600}
+.row2{display:flex;gap:10px;margin-top:6px}.row2>button{flex:1}
 .empty{text-align:center;padding:26px 16px;color:var(--mu)}.empty .e{font-size:36px;margin-bottom:6px}.empty b{color:var(--tx);display:block;margin-bottom:4px}
 .day{font-weight:700;margin:20px 4px 8px;color:var(--mu);font-size:13px;text-transform:uppercase;letter-spacing:.05em}
-.setrow{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}
-.setrow:first-of-type{border-top:0}
-.del{width:44px;height:44px;border-radius:12px;border:0;background:transparent;color:var(--mu);font-size:18px}
-.del:active{background:var(--chip)}
-.seg{display:flex;background:var(--chip);border-radius:14px;padding:4px}
-.seg button{flex:1;min-height:44px;border:0;border-radius:11px;background:transparent;font-weight:650;color:var(--mu);transition:.2s}
-.seg button.on{background:var(--card);color:var(--tx);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.setrow{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line);min-height:48px;cursor:pointer}
+.setrow:first-child{border-top:0}
+.lab{font-weight:700;color:var(--mu);font-size:13px;text-transform:uppercase;letter-spacing:.05em;margin:14px 2px 0}
+/* velger: store knapper med mest brukte øvelser */
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.pbtn{min-height:112px;border-radius:22px;border:1px solid var(--line);background:var(--card);box-shadow:var(--sh);display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:4px;padding:14px;text-align:left}
+.pbtn:active{transform:scale(.97)}
+.pbtn .ic{font-size:30px;line-height:1}.pbtn b{font-size:18px;line-height:1.15}.pbtn small{color:var(--mu);font-size:13px}
+/* bytte øvelse i logg */
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px;margin:0 -18px;padding-left:18px;padding-right:18px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--chip);font-weight:650;white-space:nowrap}
+.chip.on{background:linear-gradient(120deg,var(--g1),var(--g2));color:#fff;border-color:transparent}
+.chip.more{padding:0 16px;font-size:20px}
+/* +/- */
+.stepper{display:flex;align-items:center;justify-content:space-between;background:var(--chip);border-radius:16px;padding:6px;margin:8px 0}
+.stepper button{width:52px;height:52px;border-radius:14px;border:0;background:var(--card);font-size:26px;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.stepper .val{flex:1;min-width:0;text-align:center;font-size:26px;font-weight:800;cursor:text;border:0;background:transparent;color:var(--tx);width:100%}
+.stepper.big{border-radius:24px;padding:8px;margin:6px 0}
+.stepper.big button{width:76px;height:76px;border-radius:20px;font-size:36px}
+.stepper.big .val{font-size:46px;letter-spacing:-.02em}
+/* lagre-knapp ligger over fanene, innen rekkevidde for tommelen */
+.savebar{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 66px);max-width:560px;margin:0 auto;padding:12px 18px 10px;background:linear-gradient(to bottom,transparent,var(--bg) 28%);z-index:4}
+.savebar .grad{margin:0;min-height:64px;font-size:21px;border-radius:20px;box-shadow:0 10px 26px rgba(255,60,110,.35)}
+.grad{width:100%;margin-top:12px;min-height:54px;border:0;border-radius:16px;color:#fff;font-size:18px;font-weight:800;background:linear-gradient(120deg,var(--g1),var(--g2))}
+.grad:active{transform:scale(.985)}.grad:disabled{opacity:.6}
+.ghost{width:100%;margin-top:8px;min-height:48px;border-radius:16px;border:1px solid var(--line);background:transparent;font-weight:700;font-size:16px}
+.ghost.armed,#endBtn.armed{background:var(--bad);border-color:var(--bad);color:#fff}
+.danger{background:var(--bad)}
+.btns{display:flex;gap:10px}.btns>*{flex:1}
 .btn{width:100%;min-height:50px;border-radius:14px;border:1px solid var(--line);background:var(--chip);font-weight:700}
-.prof{display:flex;gap:14px;align-items:center}
-.soon{opacity:.55}
+.toast{position:fixed;left:0;right:0;margin:0 auto;width:max-content;top:calc(env(safe-area-inset-top) + 10px);transform:translateY(-12px);max-width:calc(100% - 28px);background:#202127;color:#fff;padding:10px 14px;border-radius:16px;font-weight:650;font-size:15px;opacity:0;pointer-events:none;transition:.2s;z-index:30;display:flex;align-items:center;gap:12px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.toast.on{opacity:1;transform:none}.toast.on.act{pointer-events:auto}
+#toastUndo{flex:none;min-height:40px;padding:0 14px;border-radius:12px;border:0;background:rgba(255,255,255,.18);color:#fff;font-weight:800}
+/* faner, ark, felt */
 #tabs{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-around;padding:8px 8px calc(env(safe-area-inset-bottom) + 8px);background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line);z-index:5}
 #tabs a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:50px;justify-content:center;font-size:11px;font-weight:650;color:var(--mu);text-decoration:none}
 #tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #tabs a.on{color:var(--acc)}
-body.workout #tabs{display:none}
-/* sheet */
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:.25s;z-index:20}
-.sheet{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;background:var(--card);color:var(--tx);border-radius:28px 28px 0 0;padding:12px 20px calc(env(safe-area-inset-bottom) + 20px);transform:translateY(105%);visibility:hidden;transition:transform .3s cubic-bezier(.2,.8,.2,1),visibility 0s .3s;z-index:21}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;background:var(--card);color:var(--tx);border-radius:28px 28px 0 0;padding:12px 20px calc(env(safe-area-inset-bottom) + 20px);transform:translateY(105%);visibility:hidden;transition:transform .3s cubic-bezier(.2,.8,.2,1),visibility 0s .3s;z-index:21;max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .sheet.on{transform:none;visibility:visible;transition:transform .3s cubic-bezier(.2,.8,.2,1)}.sheet-bg.on{opacity:1;pointer-events:auto}
+.sheet:not(.on){pointer-events:none}
 .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 14px}
 .sheet h3{margin:0 0 4px;font-size:22px}
+.sheetfoot{position:sticky;bottom:calc(-1 * (env(safe-area-inset-bottom) + 20px));margin:8px -20px calc(-1 * (env(safe-area-inset-bottom) + 20px));padding:4px 20px calc(env(safe-area-inset-bottom) + 14px);background:var(--card);border-top:1px solid var(--line);z-index:1}
+.sheetfoot .grad{margin-top:8px}.sheetfoot .btns .ghost{margin-top:8px}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}
 .stat{background:var(--chip);border-radius:16px;padding:14px}.stat b{font-size:24px;display:block}
-.grad{width:100%;margin-top:12px;min-height:54px;border:0;border-radius:16px;color:#fff;font-size:18px;font-weight:800;background:linear-gradient(120deg,var(--g1),var(--g2))}
-.grad:disabled{opacity:.6}
-.ghost{width:100%;margin-top:8px;min-height:48px;border-radius:16px;border:1px solid var(--line);background:transparent;font-weight:700;font-size:16px}
-.danger{background:var(--bad)}
-.btns{display:flex;gap:10px}.btns>*{flex:1}
-/* workout */
-#view-okt{padding:0;max-width:none;position:fixed;inset:0;background:#000;color:#fff}#view-okt.on{animation:none} /* v8.17: no transform on the fixed stage's ancestor */
-#view-okt.lightui{--ov:rgba(255,255,255,.7);--ovtx:#14151a}
-#stage{position:fixed;inset:0}#stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.mirror{transform:scaleX(-1)}
-.glass{background:var(--ov);color:var(--ovtx);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.15)}
-.chip{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translateX(-50%);padding:10px 16px;border-radius:999px;font-weight:600;white-space:nowrap}
-.circ{position:fixed;top:calc(env(safe-area-inset-top) + 8px);width:46px;height:46px;border-radius:50%;font-size:20px}
-#flip{right:14px}#close{left:14px}
-#ringwrap{position:fixed;top:22%;left:50%;transform:translateX(-50%);width:190px;height:190px}
-#ringwrap svg{width:100%;height:100%;transform:rotate(-90deg)}#ring{transition:stroke-dashoffset .12s}
-#reps{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:96px;font-weight:800;text-shadow:0 2px 20px rgba(0,0,0,.7)}
-#hint{position:fixed;top:calc(22% + 205px);left:50%;transform:translateX(-50%);background:rgba(255,170,0,.9);color:#000;padding:6px 14px;border-radius:12px;font-weight:600;display:none;white-space:nowrap}
-.wcard{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);padding:16px;border-radius:26px;max-width:540px;margin:0 auto}
-.wcard .ghost{border-color:rgba(255,255,255,.25);color:inherit}
-.kg button{width:48px;height:48px;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:inherit;font-size:24px}
-.kg span{font-size:22px;font-weight:700;min-width:90px;text-align:center;display:inline-block}
-.b22{font-size:22px;font-weight:700}.b28{font-size:28px;font-weight:800}
-#log{margin-top:10px;max-height:96px;overflow:auto;font-size:13px;opacity:.75}
-#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#0d0e12;color:#fff;z-index:10;text-align:center;padding:24px}
-#start .grad,#start .ghost{max-width:320px;border-color:#333}
-#status{color:#aaa;font-size:14px}
-#help{display:none;max-width:420px;text-align:left;font-size:14px;line-height:1.5;background:#1a1a1a;border:1px solid #444;border-radius:14px;padding:14px}
-#copy{margin-top:10px;padding:10px 16px;border-radius:10px;border:0;background:#fff;color:#000;font-weight:700}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-/* v4 */
 .inp{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--chip);color:var(--tx);font:inherit;font-size:17px;padding:8px 12px;margin-top:6px}
-#pName{font-weight:800;margin:0 0 4px}
-a.avatar{text-decoration:none;flex:none}
-.tip{margin-top:8px;font-size:13px;color:var(--mu);border-top:1px solid var(--line);padding-top:8px}
-.setrow{cursor:pointer}.setrow:active{background:var(--chip)}
-.chip{border:1px solid rgba(255,255,255,.15);font-size:15px}
-.tight{margin-top:2px;max-width:170px;color:inherit;opacity:.75}
-.kg span{cursor:pointer}
-.toast{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 250px);max-width:540px;margin:0 auto;display:flex;gap:8px;align-items:center;background:rgba(20,20,24,.92);color:#fff;border-radius:16px;padding:10px 12px;opacity:0;transform:translateY(10px);pointer-events:none;transition:.25s;z-index:6}
-.toast.on{opacity:1;transform:none;pointer-events:auto}
-.toast span{flex:1;font-weight:650}.toast button{border:0;border-radius:10px;padding:10px 12px;background:rgba(255,255,255,.16);color:#fff;font-weight:750;min-height:44px}
-.stepper{display:flex;align-items:center;justify-content:space-between;background:var(--chip);border-radius:16px;padding:6px;margin:8px 0}
-.stepper button{width:52px;height:52px;border-radius:14px;border:0;background:var(--card);font-size:26px;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.1);touch-action:manipulation}
-.stepper .val{flex:1;text-align:center;font-size:26px;font-weight:800;cursor:text;border:0;background:transparent;color:var(--tx);width:100%}
+.prof{display:flex;gap:14px;align-items:center}
+.seg{display:flex;background:var(--chip);border-radius:14px;padding:4px}
+.seg button{flex:1;min-height:44px;border:0;border-radius:11px;background:transparent;font-weight:650;color:var(--mu)}
+.seg button.on{background:var(--card);color:var(--tx);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+/* øvelsesvelger i ark */
 .exgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
 .exgrid button{min-height:48px;border-radius:14px;border:1px solid var(--line);background:var(--chip);font-weight:650;text-align:left;padding:8px 10px}
 .exgrid button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,var(--card))}
-.exgrid button.wide{grid-column:1/-1}
-.sheet{max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-.sheet:not(.on){pointer-events:none}
-.sheetfoot{position:sticky;bottom:calc(-1 * (env(safe-area-inset-bottom) + 20px));margin:8px -20px calc(-1 * (env(safe-area-inset-bottom) + 20px));padding:4px 20px calc(env(safe-area-inset-bottom) + 14px);background:var(--card);border-top:1px solid var(--line);z-index:1}
-.sheetfoot .grad{margin-top:8px}.sheetfoot .btns .ghost{margin-top:8px}
-#start .grad.big{min-height:120px;font-size:30px;border-radius:28px}
-.sessdel{width:auto;min-height:36px;margin:0 0 0 auto;padding:0 10px;border-radius:12px;font-size:15px;flex:none}
-
-.btns>.fbmiss{flex:0 0 52px}
-#fbCard .row{cursor:pointer}#fbCard input.sw{width:24px;height:24px;accent-color:#ff2d87;flex:0 0 auto}
-/* v8.9: tappable set log (edit any set of the session) */
-#log .logrow{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:4px 0;min-height:28px;cursor:pointer}
-.addset{width:100%;margin-top:8px}
-
-/* v8.15 session summary cards */
+.exh{font-weight:700;color:var(--mu);font-size:13px;text-transform:uppercase;letter-spacing:.05em;margin-top:10px}
+.exgroup>summary{font-weight:700;padding:12px 0;cursor:pointer}
+/* økt-kort i historikk */
 details.sess>summary{list-style:none;cursor:pointer}details.sess>summary::-webkit-details-marker{display:none}
-.sess .row{display:flex;align-items:center;gap:8px}.sess .chev{margin-left:auto;font-size:22px;transition:transform .2s;color:var(--mut,#888)}
+.sess .row{display:flex;align-items:center;gap:8px}.sess .chev{margin-left:auto;font-size:22px;transition:transform .2s;color:var(--mu)}
 details.sess[open] .chev{transform:rotate(90deg)}
 .sxl{display:flex;flex-direction:column;gap:4px;margin:8px 0}.sx{font-size:15px}
 .sbadge{font-size:13px;padding:3px 8px;border-radius:10px;background:var(--chip)}.sbadge.st-on{color:#fc4c02;font-weight:700}
-.sdet{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}.sdet .addset{flex:1;margin-top:8px}.sdet .sessdel{margin-top:8px}
-.fbPend{position:fixed;top:calc(env(safe-area-inset-top) + 62px);right:14px;z-index:7;font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;background:rgba(20,20,24,.75);color:#fff} /* v8.18 pending uploads */
-
-.toast .tq{min-width:44px;font-weight:700}
-.unsure{background:#ffb74d;color:#111;border-radius:6px;padding:0 6px;font-size:12px;font-weight:600}
-.wifiWait{color:#ff8a00}
-/* v8.33 camera position */
-.camgrid{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
-.camgrid button{min-height:44px;border-radius:14px;border:1px solid var(--line);background:var(--chip);font-weight:650;padding:8px 12px;color:inherit}
-.camgrid button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,var(--card))}
-.camchip{display:block;margin:8px 0 0;background:none;border:1px dashed var(--line);border-radius:12px;color:inherit;font:inherit;font-size:14px;padding:6px 10px;cursor:pointer;opacity:.9}
-
-/* v8.36 declutter: one focused confirm card */
-.toast.ask{flex-wrap:wrap;bottom:calc(env(safe-area-inset-bottom) + 16px);padding:18px 16px 14px;gap:10px;background:rgba(16,16,20,.96);border-radius:22px}
-.toast.ask #toastTx{flex:1 0 100%;display:flex;flex-direction:column;gap:4px;text-align:center}
-.toast.ask .tq-h{font-size:24px;font-weight:800}.toast.ask .tq-s{font-size:17px;font-weight:600;opacity:.8}
-.toast.ask #tYes,.toast.ask #tNo{flex:1 1 40%;min-height:64px;font-size:19px;border-radius:16px}
-.toast.ask #tYes{background:#1f9d55}.toast.ask #tNo{background:rgba(255,255,255,.16)}
-.toast.ask #tEdit{flex:1 0 100%;background:none;min-height:40px;font-weight:650;opacity:.85;text-decoration:underline}
-/* v8.52: for a low/uncertain auto set, Endre reps is the first (green) action; delete is the small link */
-.toast.ask.editFirst #tEdit{order:-2;flex:1 1 40%;min-height:64px;font-size:19px;border-radius:16px;background:#1f9d55;font-weight:800;text-decoration:none;opacity:1}
-.toast.ask.editFirst #tYes{order:-1;background:rgba(255,255,255,.16)}
-.toast.ask.editFirst #tNo{flex:1 0 100%;background:none;min-height:40px;font-weight:650;opacity:.85;text-decoration:underline}
-body.confirming .wcard,body.confirming #hint,body.confirming #camBtn,body.confirming #fbMiss{opacity:0;pointer-events:none;transition:opacity .2s}
-body.confirming #ringwrap{opacity:.25;transition:opacity .2s}body.confirming #flip,body.confirming .fbPend{opacity:0;pointer-events:none}
-
-/* v8.37 one-tap camera position card */
-.camask{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 76px);max-width:540px;margin:0 auto;padding:12px;border-radius:18px;background:rgba(16,16,20,.9);color:#fff;z-index:30;text-align:center}
-.camask b{display:block;font-size:17px;margin-bottom:8px}.camaskb{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
-.camaskb button{border:0;border-radius:12px;padding:10px 14px;min-height:48px;background:rgba(255,255,255,.16);color:#fff;font-weight:700;font-size:15px}
-.camaskb button.on{background:#1f9d55}body.confirming .camask{display:none!important}
-
-/* v8.46 live warning: clip recorder stopped / camera frozen / clip skipped (non-blocking) */
-#recWarn{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:50%;transform:translateX(-50%);background:rgba(220,40,40,.92);color:#fff;padding:5px 12px;border-radius:12px;font-weight:600;font-size:13px;display:none;z-index:30;pointer-events:none;max-width:92vw;text-align:center}
-/* v8.49 landscape («liggende», Rune 17 Nov: very compact, unreadable — the set card covered the rep ring). Phones on their side
-   (landscape, ≤ 500 px tall): set card = right-hand column, rep ring centred in the remaining camera area, toast/camera question/hint
-   in that area too. Only with html.landUI (app.js adds it; kill switch localStorage repcam.landUI=off = old layout). */
-@media (orientation: landscape) and (max-height: 500px) {
-  html.landUI{--landW:min(330px,40vw)}
-  html.landUI .wcard{left:auto;right:calc(env(safe-area-inset-right) + 10px);top:calc(env(safe-area-inset-top) + 62px);bottom:calc(env(safe-area-inset-bottom) + 10px);width:var(--landW);max-width:none;margin:0;padding:12px 14px;border-radius:22px;overflow:auto;display:flex;flex-direction:column;justify-content:space-between}
-  html.landUI .wcard .row{flex-wrap:wrap;gap:6px}
-  html.landUI .wcard .kg button{width:44px;height:44px}
-  html.landUI .wcard .btns{margin-top:8px}
-  html.landUI .wcard .btns .ghost{min-height:44px;padding:8px 6px}
-  html.landUI #ringwrap{top:calc(50% + 20px);left:calc((100% - var(--landW) - 20px) / 2);transform:translate(-50%,-50%);width:min(190px,48vh);height:min(190px,48vh)}
-  html.landUI #reps{font-size:min(96px,24vh)}
-  html.landUI #hint{top:auto;bottom:calc(env(safe-area-inset-bottom) + 12px);left:calc((100% - var(--landW) - 20px) / 2)}
-  html.landUI .toast{right:calc(var(--landW) + 24px);left:calc(env(safe-area-inset-left) + 12px);bottom:calc(env(safe-area-inset-bottom) + 12px);max-width:none;margin:0}
-  html.landUI .toast.ask{padding:10px 12px;gap:8px}
-  html.landUI .toast.ask #tYes,html.landUI .toast.ask #tNo{min-height:52px}
-  html.landUI .toast.ask.editFirst #tEdit{min-height:52px}
-  html.landUI .camask{right:calc(var(--landW) + 24px);left:calc(env(safe-area-inset-left) + 12px);top:calc(env(safe-area-inset-top) + 62px);max-width:none;margin:0}
-  html.landUI #exChip{left:calc((100% - var(--landW) - 20px) / 2);transform:translateX(-50%);max-width:calc(100% - var(--landW) - 120px)}
-  html.landUI #recWarn{right:calc(var(--landW) + 24px);max-width:none}
-}
-/* v8.49 full camera frame (Rune 17 Nov «Rammen er fortsatt et problem»): object-fit:cover cropped the camera image to the screen's
-   aspect — in portrait the sides (720×1280 stream on a 393×852 screen), in landscape most of the frame. The video and the pose canvas
-   now both use contain (same intrinsic aspect → the skeleton stays on the body), letterboxed in black. Kill switch repcam.fullFrame=off. */
-html.fullFrame #stage{background:#000}
-html.fullFrame #stage video,html.fullFrame #stage canvas{object-fit:contain}
-
-/* v8.52 calm recording screen (Rune 24 Nov: «sammenpresset under filmingen», «mye som skjer på en gang»).
-   One large rep count + exercise + kg while filming; set log, long camera text and extras fold away.
-   Skeleton overlay is off unless html.skelOn (button + localStorage repcam.skel=on).
-   Kill switch: localStorage repcam.calmUI=off (or Profil → Klassisk) restores the old layout.
-   --ringTop is the top edge of the ring (no vertical translate), so exercise and kg sit below it. */
-#skelBtn,#panelBtn{display:none}
-html.calmUI{--ringTop:calc(env(safe-area-inset-top) + 58px);--ringSize:min(220px,56vw)}
-html.calmUI #skelBtn{display:grid;place-items:center;top:calc(env(safe-area-inset-top) + 62px);right:14px;z-index:5}
-html.calmUI #skelBtn.on,html.skelOn #skelBtn{background:rgba(255,255,255,.28)}
-html.calmUI:not(.skelOn) #stage canvas{opacity:0;pointer-events:none}
-html.calmUI #ringwrap{top:var(--ringTop);width:var(--ringSize);height:var(--ringSize)}
-html.calmUI #reps{font-size:min(120px,30vw);line-height:1}
-html.calmUI #exChip{top:calc(var(--ringTop) + var(--ringSize) + 4px);left:0;right:0;width:100%;transform:none;background:transparent;border:0;backdrop-filter:none;-webkit-backdrop-filter:none;padding:4px 10px;max-width:none;white-space:normal;text-align:center;z-index:5;text-shadow:0 2px 14px rgba(0,0,0,.85)}
-html.calmUI #exChip b{font-size:clamp(22px,6vw,30px);font-weight:800}
-html.calmUI #exIc{font-size:22px}
-html.calmUI #exChip .exTime{font-size:0;letter-spacing:0}
-html.calmUI #exChip #elapsed{position:fixed;top:calc(env(safe-area-inset-top) + 18px);left:50%;transform:translateX(-50%);font-size:15px;font-weight:700;opacity:.9;text-shadow:0 1px 8px #000}
-html.calmUI .wcard{padding:10px 12px;border-radius:22px;overflow:visible;max-width:560px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(16,16,20,.88)}
-html.calmUI body.panelOpen .wcard,html.calmUI body.afterSet .wcard{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
-html.calmUI .wcard>.row{display:block;flex:0 0 100%;order:0;height:0;margin:0;padding:0;overflow:visible}
-html.calmUI .wcard>.row>div:first-child{display:none}
-html.calmUI .wcard .kg{position:fixed;left:50%;top:calc(var(--ringTop) + var(--ringSize) + 52px);transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:10px}
-html.calmUI .wcard .kg button{width:56px;height:56px;min-width:56px;min-height:56px;flex:none;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.4)}
-html.calmUI .wcard .kg span{font-size:clamp(28px,8vw,36px);font-weight:800;min-width:130px;text-shadow:0 2px 14px rgba(0,0,0,.85)}
-html.calmUI #hint{top:calc(var(--ringTop) + var(--ringSize) + 120px);z-index:5}
-html.calmUI #camBtn{order:1;margin:0;min-height:52px;min-width:52px;padding:8px 10px;border-style:solid;border-color:rgba(255,255,255,.25);border-radius:16px;font-size:20px;flex:0 0 auto}
-html.calmUI #camBtn .camLong{display:none}
-html.calmUI #panelBtn{display:flex;align-items:center;justify-content:center;gap:4px;flex:0 0 auto!important;width:auto;max-width:max-content;min-width:64px;min-height:52px;padding:8px 10px}
-html.calmUI .wcard .btns{order:2;flex:1 1 auto;margin-top:0;align-items:stretch;min-width:0}
-html.calmUI .wcard .btns .ghost{min-height:52px;margin-top:0;padding:8px 8px}
-html.calmUI .wcard .btns .panel{flex:0 0 auto}
-html.calmUI #log{order:3;flex:1 0 100%;display:none}
-html.calmUI .tight{display:none}
-html.calmUI body.panelOpen .wcard>.row,html.calmUI body.afterSet .wcard>.row{display:flex;flex:0 0 auto;width:100%;height:auto;overflow:visible}
-html.calmUI body.panelOpen .wcard>.row>div:first-child,html.calmUI body.afterSet .wcard>.row>div:first-child{display:block}
-html.calmUI body.panelOpen #log,html.calmUI body.afterSet #log{display:block;max-height:min(32vh,200px);padding-bottom:8px}
-html.calmUI body.panelOpen #log .logrow,html.calmUI body.afterSet #log .logrow{min-height:44px;padding:8px 0;font-size:15px}
-html.calmUI body.panelOpen #camBtn .camLong,html.calmUI body.afterSet #camBtn .camLong{display:inline}
-html.calmUI body.panelOpen #camBtn,html.calmUI body.afterSet #camBtn{flex:1 1 auto;font-size:14px;order:0;flex-basis:100%}
-html.calmUI body.panelOpen #panelBtn .chev{transform:rotate(180deg);display:inline-block}
-html.calmUI .toast{bottom:calc(env(safe-area-inset-bottom) + 86px)}
-html.calmUI body.panelOpen .toast,html.calmUI body.afterSet .toast{bottom:calc(env(safe-area-inset-bottom) + 200px)}
-html.calmUI body.confirming .wcard .kg,html.calmUI body.confirming #exChip{opacity:.25;pointer-events:none}
-@media (orientation: landscape) and (max-height: 500px) {
-  html.calmUI{--ringTop:calc(env(safe-area-inset-top) + 44px);--ringSize:min(140px,34vh)}
-  html.calmUI.landUI .wcard{left:12px;right:calc(env(safe-area-inset-right) + 12px);top:auto;bottom:calc(env(safe-area-inset-bottom) + 8px);width:auto;max-width:none;margin:0;padding:8px 10px;overflow:visible;display:flex;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;border-radius:20px}
-  html.calmUI.landUI .wcard .kg{top:calc(var(--ringTop) + var(--ringSize) + 42px)}
-  html.calmUI.landUI .wcard .kg button{width:52px;height:52px}
-  html.calmUI.landUI .wcard .kg span{font-size:clamp(24px,6vh,32px)}
-  html.calmUI.landUI #ringwrap{top:var(--ringTop);left:50%;transform:translateX(-50%);width:var(--ringSize);height:var(--ringSize)}
-  html.calmUI.landUI #reps{font-size:min(80px,22vh)}
-  html.calmUI.landUI #exChip{top:calc(var(--ringTop) + var(--ringSize) + 2px);left:0;right:0;width:100%;transform:none;max-width:none}
-  html.calmUI.landUI #exChip b{font-size:clamp(18px,5vh,24px)}
-  html.calmUI.landUI #hint{top:auto;bottom:calc(env(safe-area-inset-bottom) + 88px);left:50%}
-  html.calmUI.landUI .toast{left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 72px);max-width:640px;margin:0 auto}
-  html.calmUI.landUI body.panelOpen .toast,html.calmUI.landUI body.afterSet .toast{bottom:calc(env(safe-area-inset-bottom) + 150px)}
-  html.calmUI.landUI .camask{left:12px;right:12px;top:calc(env(safe-area-inset-top) + 56px);max-width:640px}
-  html.calmUI.landUI #recWarn{right:auto;max-width:70vw}
-  html.calmUI.landUI body.panelOpen .wcard,html.calmUI.landUI body.afterSet .wcard{
-    left:auto;right:calc(env(safe-area-inset-right) + 8px);top:calc(env(safe-area-inset-top) + 54px);bottom:calc(env(safe-area-inset-bottom) + 8px);
-    width:min(280px,34vw);max-height:none;flex-direction:column;flex-wrap:nowrap;overflow:auto;align-items:stretch;gap:8px}
-  html.calmUI.landUI body.panelOpen #camBtn,html.calmUI.landUI body.afterSet #camBtn{flex-basis:auto;order:1;width:100%}
-  html.calmUI.landUI body.panelOpen .wcard .btns,html.calmUI.landUI body.afterSet .wcard .btns{order:2;width:100%}
-  html.calmUI.landUI body.panelOpen #log,html.calmUI.landUI body.afterSet #log{order:3;max-height:none;flex:1 1 auto}
-}
-/* v8.53 Læremodus: badge + two big buttons (Registrer sett / Neste øvelse) above the workout card. The app's own count,
-   exercise guess, kg stepper and «Lagre sett» are hidden: in teach mode the app counts in shadow only. */
-.teachbar{width:100%;box-sizing:border-box;margin:0 0 12px;padding:0 0 12px;border-bottom:1px solid rgba(255,255,255,.18)}
-.teachbar .teachInfo{display:flex;align-items:center;gap:8px;margin-bottom:10px;min-width:0}
-.teachbar .teachTag{flex:0 0 auto;font-size:11px;font-weight:800;letter-spacing:.08em;background:#e8590c;color:#fff;border-radius:8px;padding:3px 8px}
-.teachbar #teachTx{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.teachbar .teachBtns{display:flex;gap:10px}
-.teachbar .teachBtns button{flex:1;margin:0;min-height:60px;font-size:18px;font-weight:800;border-radius:16px}
-.teachbar #teachNext{border:2px solid rgba(255,255,255,.5);color:inherit;background:rgba(255,255,255,.08)}
-body.teach #ringwrap,body.teach #confirm,body.teach .wcard .kg,body.teach #camBtn,body.teach #fbMiss,body.teach .wcard [data-i="w.autosave"]{display:none!important}
-body.confirming .teachbar{opacity:0;pointer-events:none}
-body.teach:not(.teachSet) #teachDone,body.teachSet #teachStart,body.teachSet #teachNext{display:none}
-body.teachSet #teachDone{min-height:72px;font-size:21px}
-.kgq{margin-top:6px}.kgq button{min-width:52px}
-#teachGo:disabled,#tcOk:disabled{opacity:.45}
-.repin{display:block;width:100%;box-sizing:border-box;margin:12px 0 8px;font-size:44px;font-weight:800;text-align:center;padding:8px;border-radius:16px;border:2px solid var(--line);background:transparent;color:inherit}
-.repgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:8px}
-.repgrid button{min-height:54px;font-size:20px;font-weight:800;border-radius:14px;border:1px solid var(--line);background:transparent;color:inherit}
-.repgrid button.on{background:#1f9d55;color:#fff;border-color:#1f9d55}
-
-/* v8.55 øvelsesvelger: søk, sist brukt, kategorier */
-[hidden]{display:none!important}
-.expick .exq{margin:6px 0 4px}
-.expick .exh{font-size:13px;font-weight:700;color:var(--mut,#8a8a8e);text-transform:uppercase;letter-spacing:.04em;margin:8px 0 0}
-.expick .exsel{min-height:18px;margin:2px 0}
-.expick details.exgroup{border:1px solid var(--line);border-radius:14px;margin:6px 0;background:var(--chip)}
-.expick details.exgroup summary{min-height:48px;display:flex;align-items:center;padding:0 14px;font-weight:700;font-size:17px;cursor:pointer;list-style:none}
-.expick details.exgroup summary::-webkit-details-marker{display:none}
-.expick details.exgroup summary>span{margin-left:auto;width:2ch;flex:0 0 2ch;text-align:right;font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
-.expick details.exgroup summary::after{content:'▾';flex:0 0 1.25em;width:1.25em;margin-left:8px;text-align:right;opacity:.6}
-.expick details.exgroup[open] summary::after{content:'▴'}
-.expick details.exgroup .exgrid{margin:0;padding:0 8px 8px}
-.expick .exgrid button{font-size:15px}
-
-/* v8.57 ryddigere filmeskjerm (Rune 6.12 20:46: «fremstår fortsatt litt rotete», «vanskelig å avslutte økta»). html.ui857,
-   kill switch localStorage repcam.ui857=off. Stående: i læremodus står øvelse og varsel øverst (ringen er skjult), panelet er
-   tettere, «Start sett»/«Ferdig» er størst, «Avslutt økt» er stille men alltid synlig og krever to trykk (body.endArmed = rød). */
-html.ui857 body.endArmed #finish{background:#d6336c;border-color:#d6336c;color:#fff}
-html.ui857 body.endArmed #close{background:#d6336c;color:#fff}
-html.ui857.calmUI body.teach #exChip{top:calc(env(safe-area-inset-top) + 58px);left:64px;right:64px;width:auto;padding:2px 8px}
-html.ui857.calmUI body.teach #exChip b{font-size:clamp(18px,5vw,24px)}
-html.ui857.calmUI body.teach #hint{top:calc(env(safe-area-inset-top) + 100px);font-size:14px;padding:4px 12px}
-html.ui857 .teachbar{margin:0 0 8px;padding:0 0 8px}
-html.ui857 .teachbar .teachInfo{margin-bottom:8px}
-html.ui857 .teachbar #teachStart,html.ui857 .teachbar #teachDone{flex:2 1 0;min-height:68px;font-size:20px}
-html.ui857 .teachbar #teachNext{flex:1 1 0;min-height:68px;font-size:16px}
-html.ui857.calmUI .wcard .btns{gap:8px}
-html.ui857.calmUI .wcard .btns .ghost{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;min-width:0;padding-left:6px;padding-right:6px}
-html.ui857.calmUI #confirm,html.ui857.calmUI #finish{flex:1 1 0}
-html.ui857.calmUI #finish{opacity:.92}
-html.ui857.calmUI body.endArmed #finish{opacity:1;flex:2 1 0}
-html.ui857.calmUI body.teach .wcard .btns .ghost{min-height:46px}
-html.ui857.calmUI body:not(.teach):not(.panelOpen):not(.afterSet) .wcard{flex-wrap:nowrap}
-html.ui857.calmUI body:not(.teach):not(.panelOpen):not(.afterSet) .wcard>.row{flex:0 0 0;width:0}
-html.ui857.calmUI body:not(.teach):not(.panelOpen):not(.afterSet) #camBtn{min-width:46px;padding:6px}
-html.ui857.calmUI body:not(.teach):not(.panelOpen):not(.afterSet) .wcard .btns .ghost{font-size:14px}
-/* v8.57 liggende: panelet er en fast kolonne til høyre (alltid, ikke bare med «Sett ▾» åpen), bildet og alt som hører til
-   bildet (ring, øvelse, kg, varsel, spørsmål) ligger i feltet til venstre, så ingenting legger seg oppå hverandre. Video og
-   lerret krympes til venstre felt (samme contain-forhold → skjelettet blir på kroppen). */
-@media (orientation: landscape) and (max-height: 500px) {
-  html.ui857.calmUI.landUI{--sideW:min(300px,38vw);--leftC:calc((100% - var(--sideW) - 12px) / 2)}
-  html.ui857.calmUI.landUI #view-okt #stage video,html.ui857.calmUI.landUI #view-okt #stage canvas{left:0;right:auto;width:calc(100% - var(--sideW) - 12px)}
-  html.ui857.calmUI.landUI .wcard,html.ui857.calmUI.landUI body.panelOpen .wcard,html.ui857.calmUI.landUI body.afterSet .wcard{
-    left:auto;right:calc(env(safe-area-inset-right) + 8px);top:calc(env(safe-area-inset-top) + 8px);bottom:calc(env(safe-area-inset-bottom) + 8px);
-    width:var(--sideW);max-height:none;margin:0;padding:10px;display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:8px;overflow:auto;border-radius:20px}
-  html.ui857.calmUI.landUI .wcard>.row{flex:0 0 auto;height:0}
-  html.ui857.calmUI.landUI .teachbar{margin:0;padding:0 0 8px}
-  html.ui857.calmUI.landUI .teachbar .teachBtns{flex-direction:column;gap:8px}
-  html.ui857.calmUI.landUI .teachbar #teachStart,html.ui857.calmUI.landUI .teachbar #teachDone{min-height:min(96px,26vh);font-size:21px}
-  html.ui857.calmUI.landUI .teachbar #teachNext{min-height:48px}
-  html.ui857.calmUI.landUI #camBtn{order:1;width:100%;flex:0 0 auto}
-  html.ui857.calmUI.landUI .wcard .btns{order:2;margin-top:auto;width:100%;flex:0 0 auto}
-  html.ui857.calmUI.landUI #log{order:3}
-  html.ui857.calmUI.landUI body.panelOpen .wcard .btns,html.ui857.calmUI.landUI body.afterSet .wcard .btns{margin-top:0}
-  html.ui857.calmUI.landUI #close{left:calc(env(safe-area-inset-left) + 10px)}
-  html.ui857.calmUI.landUI #flip,html.ui857.calmUI.landUI #skelBtn{right:calc(var(--sideW) + 22px)}
-  html.ui857.calmUI.landUI #skelBtn{top:calc(env(safe-area-inset-top) + 62px)}
-  html.ui857.calmUI.landUI #exChip #elapsed{left:var(--leftC)}
-  html.ui857.calmUI.landUI #ringwrap{left:var(--leftC)}
-  html.ui857.calmUI.landUI #exChip{right:calc(var(--sideW) + 12px)}
-  html.ui857.calmUI.landUI .wcard .kg{left:var(--leftC)}
-  html.ui857.calmUI.landUI #hint{left:var(--leftC);bottom:calc(env(safe-area-inset-bottom) + 14px)}
-  html.ui857.calmUI.landUI .toast,html.ui857.calmUI.landUI body.panelOpen .toast,html.ui857.calmUI.landUI body.afterSet .toast{left:12px;right:calc(var(--sideW) + 24px);bottom:calc(env(safe-area-inset-bottom) + 56px);max-width:none}
-  html.ui857.calmUI.landUI .camask{left:64px;right:calc(var(--sideW) + 24px);max-width:none}
-  html.ui857.calmUI.landUI #recWarn{left:var(--leftC);right:auto;max-width:calc(100% - var(--sideW) - 40px)}
-  html.ui857.calmUI.landUI body.teach #exChip{top:calc(env(safe-area-inset-top) + 40px);left:64px;right:calc(var(--sideW) + 24px)}
-  html.ui857.calmUI.landUI body.teach #hint{top:auto}
-}
-/* v8.57 rullehint: når noe kan rulles videre, ligger en myk toning og «▾ mer» fast i bunnkanten (app.js scrollHints → .more) */
-html.ui857 .more::after{content:'▾ ' attr(data-more);position:sticky;bottom:-1px;display:block;flex:0 0 auto;height:40px;margin-top:-40px;line-height:52px;text-align:center;font-size:13px;font-weight:800;letter-spacing:.04em;pointer-events:none;z-index:3;color:inherit;
-  background:linear-gradient(to bottom,transparent,var(--moreBg,rgba(16,16,20,.96)) 70%);animation:moreBob 1.6s ease-in-out 2}
-html.ui857 #sheet.more::after{--moreBg:var(--card)}
-@keyframes moreBob{50%{transform:translateY(-4px)}}
+.sdet{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}.sdet .addset{flex:1;margin-top:8px}
+.sessdel{width:auto;min-height:36px;margin:8px 0 0 auto;padding:0 10px;border-radius:12px;font-size:15px;flex:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

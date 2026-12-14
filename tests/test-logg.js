@@ -1,0 +1,53 @@
+// Logging: forhåndsutfylling, mest brukt, ett trykk = ett sett, angre, bytte av øvelse, +/- (uten DOM).
+const { ROOT, mem, fixture, ok, eq, done } = require('./common.js');
+const Store = require(ROOT + '/store.js'), Logg = require(ROOT + '/logg.js');
+const sets0 = JSON.parse(fixture()['repcam.sets']);
+// mest brukt: flest sett, så sist brukt; tom historikk fylles opp med standardlista
+eq(Logg.topExercises(Store, sets0, 6), ['benkpress', 'knebøy', 'pullups', 'dips', 'halvmark', 'curl'], 'topp 6 fra 8.58-data');
+eq(Logg.topExercises(Store, sets0, 3), ['benkpress', 'knebøy', 'pullups'], 'topp 3');
+eq(Logg.topExercises(Store, [], 6), ['knebøy', 'benkpress', 'pullups', 'dips', 'halvmark', 'skråbenk'], 'tom historikk: standardliste');
+eq(Logg.topExercises(Store, sets0.slice(0, 2), 4).slice(0, 1), ['benkpress'], 'kort historikk: brukt øvelse først');
+// forhåndsutfylling: siste sett i øvelsen vinner over lagret kg
+const ls0 = mem(fixture());
+eq(Logg.prefill(sets0, ls0, 'benkpress'), { kg: 80, reps: 8, known: true }, 'prefill benkpress');
+eq(Logg.prefill(sets0, ls0, 'knebøy'), { kg: 102.5, reps: 5, known: true }, 'prefill knebøy = siste sett (102.5 × 5)');
+eq(Logg.prefill(sets0, ls0, 'pullups'), { kg: 0, reps: 5, known: true }, 'prefill pullups (kroppsvekt)');
+eq(Logg.prefill([], mem({ 'repcam.kg.curl': '17.5' }), 'curl'), { kg: 17.5, reps: 8, known: false }, 'ingen sett: bruker repcam.kg.<øvelse>');
+eq(Logg.prefill([], mem(), 'knebøy'), { kg: 20, reps: 8, known: false }, 'ingenting: standard');
+eq(Logg.prefill([{ exercise: 'curl', reps: 0, kg: -5, timestamp: '2026-01-01T00:00:00Z' }], mem(), 'curl'), { kg: 0, reps: 8, known: true }, 'ugyldige verdier rettes');
+// ett trykk = ett sett
+const ls = mem(fixture()), store = Store.createStore(ls), t0 = new Date('2026-12-14T10:00:00Z');
+ok(!store.active(), 'ingen aktiv økt før første sett');
+const n0 = store.sets().length;
+const a = Logg.saveSet(store, ls, 'benkpress', 82.5, 8, t0);
+ok(a && store.sets().length === n0 + 1, 'ett kall = ett sett');
+eq([a.exercise, a.reps, a.kg], ['benkpress', 8, 82.5], 'sett lagret med øvelse/reps/kg');
+ok(!!store.active() && a.sessionId === store.active().id, 'første sett starter økta');
+eq(ls.getItem('repcam.kg.benkpress'), '82.5', 'kg huskes for neste gang');
+eq(store.active().ex, 'benkpress', 'valgt øvelse huskes i økta');
+eq(Object.keys(a).sort(), ['exercise', 'kg', 'reps', 'sessionId', 'timestamp'], 'settet har bare de vanlige feltene (samme som 8.58 manuelt)');
+eq(Logg.saveSet(store, ls, 'benkpress', 82.5, 0, t0), null, 'reps = 0 lagrer ingenting');
+eq(Logg.saveSet(store, ls, null, 50, 5, t0), null, 'uten øvelse lagres ingenting');
+ok(store.sets().length === n0 + 1, 'avviste lagringer endret ingenting');
+const b = Logg.saveSet(store, ls, 'benkpress', 82.5, 7, t0); // samme millisekund → egen tidsstempel
+ok(b.timestamp !== a.timestamp, 'to sett samme ms får ulike tidsstempel');
+const c = Logg.saveSet(store, ls, 'knebøy', 105, 5, new Date('2026-12-14T10:05:00Z'));
+eq(Logg.sessionSets(store).map(s => s.exercise), ['benkpress', 'benkpress', 'knebøy'], 'sett i økta, eldste først');
+eq(Logg.sessionSets(store, 'benkpress').length, 2, 'sett per øvelse i økta');
+eq(Logg.currentEx(store, null), 'knebøy', 'valgt øvelse etter siste sett');
+// angre fjerner bare det siste settet, uansett øvelse
+eq(Logg.undoLast(store).timestamp, c.timestamp, 'angre: siste sett');
+eq(Logg.sessionSets(store).length, 2, 'angre: ett sett mindre');
+eq(Logg.lastSet(store).timestamp, b.timestamp, 'etter angre er forrige sett siste');
+Logg.undoLast(store); Logg.undoLast(store);
+eq(Logg.undoLast(store), null, 'angre uten sett i økta gjør ingenting');
+eq(store.sets().length, n0, 'alt angret: historikken er som før (ingen eldre sett berørt)');
+eq(store.sets().map(s => s.timestamp), sets0.map(s => s.timestamp), 'historikken er uendret etter angre');
+// 8.x-økt midt i: manualEx blir valgt øvelse
+const ls2 = mem(); const s2 = Store.createStore(ls2); s2.startSession(t0); s2.touchActive({ manualEx: 'dips' });
+eq(Logg.currentEx(s2, null), 'dips', 'manualEx fra 8.x gir valgt øvelse');
+eq(Logg.currentEx(s2, ['knebøy']), null, 'ukjent øvelse ignoreres');
+// +/-
+eq(Logg.bump(80, 1, 2.5), 82.5, '+2.5'); eq(Logg.bump(1, -1, 2.5), 0, 'kg under 0 klippes til 0'); eq(Logg.bump(0, -1, 1), 0, 'reps/kg under 0'); eq(Logg.bump(7, 1, 1), 8, '+1 rep'); eq(Logg.bump(0.1, 1, 0.2), 0.3, 'ingen flyttallsstøy');
+eq([Logg.cleanKg('82,5'), Logg.cleanKg(-3), Logg.cleanKg(5000), Logg.cleanReps('7.6'), Logg.cleanReps(-2)], [0, 0, 999, 8, 0], 'rens av input');
+done('test-logg');

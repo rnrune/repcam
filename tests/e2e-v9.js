@@ -1,0 +1,156 @@
+// E2E (Playwright, iPhone 13 stående): åpne → velg → lagre sett (ett trykk) → angre → bytt øvelse → avslutt → Strava-kø.
+// Skjermbilder: SHOTS (standard /workspace/newrun-v9-shots). Ingen ekte nettverk: Strava og worker er blokkert/mocket.
+const { chromium, devices } = require('playwright-core');
+const fs = require('fs'), path = require('path'), http = require('http');
+const { ROOT, fixture } = require('./common.js');
+const SHOTS = process.env.SHOTS || '/workspace/newrun-v9-shots';
+fs.mkdirSync(SHOTS, { recursive: true });
+const fails = []; let passes = 0; const ok = (c, m) => { if (c) passes++; else { fails.push(m); console.log('FAIL ' + m); } };
+const FB = 'https://worker-mock.invalid';
+function serve() { const types = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.mp4': 'video/mp4', '.webmanifest': 'application/manifest+json' };
+  const s = http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html'));
+    if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
+    r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
+  return new Promise(res => s.listen(0, '127.0.0.1', () => res(s))); }
+const lsGet = (p, k) => p.evaluate(k => localStorage.getItem(k), k);
+const jget = async (p, k) => JSON.parse((await lsGet(p, k)) || 'null');
+const inView = (p, sel) => p.evaluate(s => { const b = document.querySelector(s).getBoundingClientRect(); return b.width > 0 && b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth; }, sel);
+(async () => {
+  const srv = await serve(), URL0 = 'http://127.0.0.1:' + srv.address().port + '/';
+  const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true });
+  const open = async (extraLs, extraInit) => {
+    const ctx = await b.newContext({ ...devices['iPhone 13'] });
+    const reqs = []; ctx.on('request', r => reqs.push(r.url()));
+    await ctx.route('**/strava-config.js*', r => r.fulfill({ contentType: 'text/javascript', body: "window.REPCAM_STRAVA={clientId:'1',workerUrl:'" + FB + "'}" }));
+    await ctx.route(u => /strava\.com|worker-mock|dropbox/i.test(u.hostname), r => r.abort());
+    const ls = { ...fixture(), ...(extraLs || {}) };
+    await ctx.addInitScript(([data, extra]) => { if (sessionStorage.seeded) return; sessionStorage.seeded = 1; localStorage.clear(); Object.entries(data).forEach(([k, v]) => localStorage.setItem(k, v));
+      window.__gum = 0; if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = () => { window.__gum++; return Promise.reject(new Error('kamera skal ikke brukes')); };
+      if (extra) eval(extra); }, [ls, extraInit || '']);
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errs.push(m.text()); });
+    await p.goto(URL0 + '#/'); await p.waitForSelector('#view-logg.on');
+    return { ctx, p, errs, reqs };
+  };
+  try {
+    let { ctx, p, errs, reqs } = await open();
+    const before = (await jget(p, 'repcam.sets')).length;
+    // ---- A: start ----
+    ok((await p.evaluate(() => window.__repcam.APP_VERSION)) === '9.0', 'A: versjon 9.0');
+    ok(await p.isVisible('#pickState') && !(await p.isVisible('#logState')), 'A: åpner rett på «Hva skal du løfte?» (logging)');
+    const names = await p.$$eval('#pickGrid .pbtn b', e => e.map(x => x.textContent));
+    ok(JSON.stringify(names) === JSON.stringify(['Benkpress', 'Knebøy', 'Pull-ups', 'Dips', 'Rumensk markløft', 'EZ-curl']), 'A: mest brukte først, som store knapper: ' + names.join(', '));
+    const small = await p.$$eval('#pickGrid .pbtn small', e => e.map(x => x.textContent));
+    ok(/8 reps/.test(small[0]) && /80 kg/.test(small[0]) && /5 reps/.test(small[1]) && /102,5 kg/.test(small[1]), 'A: knappene viser forrige gang: ' + small.slice(0, 2).join(' | '));
+    ok((await p.$$eval('#pickGrid .pbtn', e => e.every(x => x.getBoundingClientRect().height >= 88 && x.getBoundingClientRect().width >= 150))), 'A: knappene er store (≥ 88 × 150 px)');
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'A: ingen sidelengs rulling');
+    ok(await p.evaluate(() => !document.querySelector('video, canvas')), 'A: ingen video/canvas i appen');
+    ok((await lsGet(p, 'repcam.schema')) === '9' && !(await lsGet(p, 'repcam.fb.id')) && !(await lsGet(p, 'repcam.teach.on')), 'A: migrert (schema 9, døde 8.x-nøkler borte)');
+    ok(!(await lsGet(p, 'repcam.active')), 'A: ingen økt startet bare av å åpne appen');
+    await p.screenshot({ path: SHOTS + '/01-start.png' });
+    // ---- B: alle øvelser (velgerark) ----
+    await p.click('#allEx'); await p.waitForSelector('#sheet.on');
+    await p.waitForTimeout(450);
+    await p.screenshot({ path: SHOTS + '/02-velger-alle-ovelser.png' });
+    ok(await p.isVisible('#sheet .exq') && (await p.$$('#sheet .exrecent .exgrid button')).length >= 6, 'B: arket har søk og «mest brukt» øverst');
+    await p.fill('#sheet .exq', 'skul'); await p.waitForTimeout(100);
+    const hits = await p.$$eval('#sheet .exlist .exgrid button:not([hidden])', e => e.map(x => x.textContent.trim()));
+    ok(hits.length >= 1 && hits.some(x => /skulderpress/i.test(x)), 'B: søk «skul» → ' + hits.join(', '));
+    await p.click('#sheetBg', { position: { x: 20, y: 20 } }); await p.waitForTimeout(350);
+    ok(!(await p.isVisible('#sheet.on')), 'B: arket lukkes ved trykk utenfor');
+    // ---- C: velg + logg (tell trykk) ----
+    let taps = 0;
+    await p.click('#pickGrid [data-ex="benkpress"]'); taps++;
+    ok(await p.isVisible('#logState') && !(await p.isVisible('#pickState')), 'C: valgt øvelse → loggvisning');
+    ok((await p.inputValue('#lKg')) === '80' && (await p.inputValue('#lReps')) === '8', 'C: kg og reps forhåndsutfylt fra forrige gang (80 × 8): ' + (await p.inputValue('#lKg')) + ' × ' + (await p.inputValue('#lReps')));
+    ok((await p.textContent('#saveSet')) === 'Lagre sett 1', 'C: knapp «Lagre sett 1»');
+    ok(await inView(p, '#saveSet'), 'C: «Lagre sett» synlig uten rulling');
+    ok((await p.$$eval('#chips .chip', e => e.map(x => x.textContent.trim()).slice(0, 3))).join('|') === '🏋️ Benkpress|🦵 Knebøy|🧗 Pull-ups' || (await p.$$eval('#chips .chip', e => e.length)) >= 6, 'C: bytteknapper for mest brukte');
+    await p.screenshot({ path: SHOTS + '/03-valgt-ovelse-forhandsutfylt.png' });
+    ok(await p.evaluate(() => document.querySelector('#sheet.on') == null), 'C: ingen ark åpent');
+    ok((await jget(p, 'repcam.active')) && (await jget(p, 'repcam.active')).ex === 'benkpress', 'C: økta startet ved valg, med øvelsen');
+    // +2,5 kg, så ett trykk lagrer
+    await p.click('#kgBox [data-d="1"]'); taps++;
+    ok((await p.inputValue('#lKg')) === '82,5', 'C: +-knapp gir 82,5 (steg 2,5)');
+    await p.click('#saveSet'); taps++;
+    let sets = await jget(p, 'repcam.sets');
+    ok(sets.length === before + 1, 'C: ETT trykk på Lagre = ett sett (' + (sets.length - before) + ')');
+    const s1 = sets[sets.length - 1];
+    ok(s1.exercise === 'benkpress' && s1.reps === 8 && s1.kg === 82.5 && s1.sessionId, 'C: riktig sett lagret: ' + JSON.stringify(s1));
+    ok((await lsGet(p, 'repcam.kg.benkpress')) === '82.5', 'C: kg huskes (repcam.kg.benkpress)');
+    ok(taps === 3, 'C: valg + juster + lagre = 3 trykk; (uten justering 2)');
+    ok(await p.isVisible('#toast.on'), 'C: bekreftelse vises');
+    ok((await p.textContent('#saveSet')) === 'Lagre sett 2' && (await p.inputValue('#lKg')) === '82,5' && (await p.inputValue('#lReps')) === '8', 'C: klar for neste sett med samme verdier');
+    ok(/8 reps × 82,5 kg/.test(await p.textContent('#setList')), 'C: settet står i lista');
+    await p.waitForTimeout(350); await p.screenshot({ path: SHOTS + '/04-sett-lagret.png' });
+    // dobbelttrykk innen 400 ms teller som ett
+    await p.waitForTimeout(500);
+    await p.evaluate(() => { const b = document.getElementById('saveSet'); b.click(); b.click(); });
+    sets = await jget(p, 'repcam.sets'); ok(sets.length === before + 2, 'C: dobbeltklikk i samme øyeblikk lagrer bare ett sett (' + (sets.length - before) + ')');
+    // ---- D: angre ----
+    ok((await p.textContent('#undo')).includes('Angre'), 'D: angre-knapp viser hva som fjernes: ' + (await p.textContent('#undo')));
+    await p.click('#undo'); sets = await jget(p, 'repcam.sets');
+    ok(sets.length === before + 1 && sets[sets.length - 1].timestamp === s1.timestamp, 'D: angre fjerner bare siste sett');
+    // ---- E: bytt øvelse med ett trykk ----
+    await p.click('#chips [data-ex="knebøy"]');
+    ok((await p.inputValue('#lKg')) === '102,5' && (await p.inputValue('#lReps')) === '5' && (await p.textContent('#saveSet')) === 'Lagre sett 1', 'E: Knebøy forhåndsutfylt 102,5 × 5, sett 1 i denne økta');
+    await p.waitForTimeout(450); await p.click('#saveSet');
+    ok(await p.isVisible('#toastUndo'), 'E: bekreftelsen har «Angre»-knapp (innen tommelrekkevidde, øverst)');
+    const nb4 = (await jget(p, 'repcam.sets')).length; await p.click('#toastUndo');
+    ok((await jget(p, 'repcam.sets')).length === nb4 - 1 && !(await p.isVisible('#toastUndo')), 'E: «Angre» i bekreftelsen fjerner settet og lukker den');
+    await p.waitForTimeout(450); await p.click('#saveSet');
+    ok(/Knebøy/.test(await p.textContent('#lTitle')) && /5 reps × 102,5 kg/.test(await p.textContent('#setList')), 'E: knebøysett lagret og vist');
+    await p.click('#chips [data-ex="benkpress"]');
+    ok((await p.textContent('#saveSet')) === 'Lagre sett 2', 'E: tilbake til benkpress: sett 2');
+    // ---- F: avslutt (to trykk) → Strava ----
+    await p.click('#endBtn'); await p.waitForTimeout(150);
+    ok(await p.isVisible('#view-logg') && !!(await lsGet(p, 'repcam.active')), 'F: ett trykk avslutter ikke');
+    ok(await p.evaluate(() => document.getElementById('endBtn').classList.contains('armed')), 'F: knappen blir rød og ber om ett trykk til');
+    await p.click('#endBtn'); await p.waitForSelector('#sheet.on'); await p.waitForTimeout(500);
+    await p.screenshot({ path: SHOTS + '/05-okt-avsluttet.png' });
+    const sum = await p.textContent('#sheet');
+    ok(/2/.test(sum) && /Strava/.test(await p.textContent('#sheet')) || /Ferdig|økt/i.test(sum), 'F: oppsummering vises: ' + sum.replace(/\s+/g, ' ').slice(0, 90));
+    ok(!(await lsGet(p, 'repcam.active')), 'F: økta er avsluttet');
+    const q = await jget(p, 'repcam.strava.queue'); const mine = q.find(x => x.sets && x.sets.length === 2);
+    ok(!!mine && mine.status === 'waiting' && mine.sets.map(s => s.exercise + ':' + s.reps + ':' + s.kg).join(',') === 'benkpress:8:82.5,knebøy:5:102.5', 'F: økta ligger i Strava-køen (waiting) med riktige sett: ' + JSON.stringify(mine && mine.sets));
+    ok(q.some(x => x.id === 's-mj4g4h' && x.status === 'synced'), 'F: gammel synket Strava-post er urørt');
+    await p.click('#sumOk');
+    await p.click('#tabs [data-v="historikk"]'); await p.waitForTimeout(200);
+    ok((await p.$$('#histList details.sess')).length === 6, 'F: historikk viser 6 økter (5 gamle + ny)');
+    await p.screenshot({ path: SHOTS + '/06-historikk.png' });
+    await p.click('#tabs [data-v="profil"]'); await p.waitForTimeout(200);
+    ok(/9\.0/.test(await p.textContent('#ver')), 'F: profil viser versjon 9.0');
+    await p.screenshot({ path: SHOTS + '/07-profil.png' });
+    // ---- G: ingen kamera, ingen klipp, ingen feedback-trafikk ----
+    ok((await p.evaluate(() => window.__gum)) === 0, 'G: kamera forespurt 0 ganger');
+    const ext = reqs.filter(u => !u.startsWith(URL0) && !/^(data|blob):/.test(u));
+    ok(ext.every(u => /strava\.com|worker-mock/.test(u)) , 'G: eneste eksterne forespørsler er Strava/worker: ' + ext.join(', ').slice(0, 200));
+    ok(!reqs.some(u => /dropbox|\/fb\//.test(u)), 'G: ingen Dropbox/feedback-trafikk');
+    ok(!reqs.some(u => /camera|reps\.js|rest\.js|bar\.js|feedback|mediapipe|\.task|\.wasm/i.test(u)), 'G: ingen kamera-/pose-filer lastet');
+    ok(errs.length === 0, 'G: ingen sidefeil: ' + JSON.stringify(errs));
+    // ---- H: ny åpning: data på plass, ingen ny migrering ----
+    await p.goto(URL0 + '#/'); await p.reload(); await p.waitForSelector('#view-logg.on');
+    ok((await jget(p, 'repcam.sets')).length === before + 2 && await p.isVisible('#pickState'), 'H: etter omstart: data intakt og tilbake på startskjermen');
+    ok(await p.evaluate(() => window.__repcam.migration.skipped === true), 'H: migrering kjører ikke på nytt');
+    await ctx.close();
+    // ---- I: glemt økt fra 8.x (2 t gammel) lukkes og sendes til Strava ----
+    const seen = Date.now() - 2 * 3600e3, start = new Date(seen - 20 * 60e3).toISOString();
+    const old = { id: 's-gammel', start, seen, manualEx: 'curl', camera: { a: 1 } };
+    const oldSets = JSON.parse(fixture()['repcam.sets']).concat([{ exercise: 'curl', reps: 10, kg: 20, timestamp: new Date(seen - 5 * 60e3).toISOString(), sessionId: 's-gammel' }]);
+    ({ ctx, p, errs } = await open({ 'repcam.active': JSON.stringify(old), 'repcam.sets': JSON.stringify(oldSets) }));
+    ok(!(await lsGet(p, 'repcam.active')) && await p.isVisible('#pickState'), 'I: gammel 8.x-økt ble avsluttet ved åpning');
+    const q2 = await jget(p, 'repcam.strava.queue'); const g = q2.find(x => x.id === 's-gammel');
+    ok(!!g && g.status === 'waiting' && Date.parse(g.end) === seen, 'I: sendt til Strava-køen med sluttid = siste aktivitet');
+    ok(errs.length === 0, 'I: ingen sidefeil ' + JSON.stringify(errs));
+    await ctx.close();
+    // ---- J: tom lagring (ny bruker) ----
+    ({ ctx, p, errs } = await open({}, "localStorage.clear(); localStorage.setItem('repcam.lang','nb')"));
+    const nm = await p.$$eval('#pickGrid .pbtn b', e => e.map(x => x.textContent));
+    ok(nm.length === 6 && nm[0] === 'Knebøy', 'J: ny bruker får en full standardliste: ' + nm.join(', '));
+    await p.click('#pickGrid [data-ex="knebøy"]'); await p.click('#saveSet');
+    ok((await jget(p, 'repcam.sets')).length === 1, 'J: første sett lagres');
+    await ctx.close();
+  } catch (e) { fails.push('Uventet feil: ' + (e.stack || e)); console.log(e.stack || e); }
+  await b.close(); srv.close();
+  console.log((fails.length ? 'FEILET ' : 'OK ') + 'e2e-v9: ' + passes + ' sjekker bestått, ' + fails.length + ' feil. Skjermbilder: ' + SHOTS);
+  process.exit(fails.length ? 1 : 0);
+})();
