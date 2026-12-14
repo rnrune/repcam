@@ -164,6 +164,7 @@ const inView = (p, sel) => p.evaluate(s => { const b = document.querySelector(s)
     ok(/✓/.test(await p.textContent('#pickGrid .nexthd')) && /Benkpress/.test(await p.textContent('#pickGrid .nexthd')), 'K: «✓ Benkpress er ferdig»: ' + (await p.textContent('#pickGrid .nexthd')));
     const sug = await p.$eval('#pickGrid .pbtn.sug', e => ({ ex: e.dataset.ex, txt: e.textContent, top: e.getBoundingClientRect().top }));
     const gridTop = await p.$eval('#pickGrid .pgrid', e => e.getBoundingClientRect().top);
+    ok(/tok du etter Benkpress sist/.test(sug.txt), 'K: begrunnelse vises: ' + sug.txt.replace(/\s+/g, ' '));
     ok(sug.ex === 'knebøy' && sug.top < gridTop, 'K: forslag «Knebøy» står øverst: ' + sug.txt.replace(/\s+/g, ' '));
     const doneBtn = await p.$eval('#pickGrid .pgrid [data-ex="benkpress"]', e => ({ cls: e.className, chk: !!e.querySelector('.chk'), txt: e.textContent }));
     ok(/done/.test(doneBtn.cls) && doneBtn.chk && /Ferdig/.test(doneBtn.txt), 'K: ferdig øvelse vises med hake og nedtonet: ' + doneBtn.txt.replace(/\s+/g, ' '));
@@ -196,6 +197,27 @@ const inView = (p, sel) => p.evaluate(s => { const b = document.querySelector(s)
     const qk = await jget(p, 'repcam.strava.queue'); ok(qk.some(x => x.sets && x.sets.length === 3 && x.status === 'waiting'), 'K: økta i Strava-køen med 3 sett');
     ok(errs.length === 0, 'K: ingen sidefeil ' + JSON.stringify(errs));
     await ctx.close();
+    // ---- L (9.2): forslag: sist tidligere økt slår oftest, begrunnelse vises ----
+    {
+      const mk = (id, day, seq) => seq.map((e, i) => ({ exercise: e, reps: 8, kg: e === 'benkpress' ? 80 : 0, sessionId: id, timestamp: '2026-12-' + day + 'T17:' + String(10 + i) + ':00.000Z' }));
+      const sets = [].concat(mk('l-a', '01', ['benkpress', 'dips']), mk('l-b', '03', ['benkpress', 'dips']), mk('l-c', '05', ['benkpress', 'dips']), mk('l-d', '10', ['benkpress', 'pullups']));
+      ({ ctx, p, errs } = await open({ 'repcam.sets': JSON.stringify(sets), 'repcam.sessions': '[]' }));
+      await p.click('#pickGrid [data-ex="benkpress"]'); await p.waitForTimeout(450); await p.click('#saveSet'); await p.waitForTimeout(200);
+      await p.click('#nextEx'); await p.waitForTimeout(300);
+      let sg = await p.$eval('#pickGrid .pbtn.sug', e => ({ ex: e.dataset.ex, txt: e.textContent.replace(/\s+/g, ' ') }));
+      ok(sg.ex === 'pullups' && /tok du etter Benkpress sist/.test(sg.txt), 'L: akkurat tok benk, forrige økt tok pullups rett etter ⇒ forslag Pull-ups: ' + sg.txt);
+      await p.screenshot({ path: SHOTS + '/17-forslag-sist-tidligere-okt.png' });
+      // pullups ferdig ⇒ faller tilbake til «oftest» (dips)
+      await p.click('#pickGrid .pbtn.sug'); await p.waitForTimeout(450); await p.click('#saveSet'); await p.waitForTimeout(200);
+      await p.click('#nextEx'); await p.waitForTimeout(300);
+      await p.click('#pickGrid .pgrid [data-ex="benkpress"]'); await p.waitForTimeout(450); await p.click('#saveSet'); await p.waitForTimeout(200);
+      await p.click('#nextEx'); await p.waitForTimeout(300);
+      sg = await p.$eval('#pickGrid .pbtn.sug', e => ({ ex: e.dataset.ex, txt: e.textContent.replace(/\s+/g, ' ') }));
+      ok(sg.ex === 'dips' && /oftest etter Benkpress/.test(sg.txt), 'L: pull-ups er ferdig ⇒ faller tilbake til oftest (dips): ' + sg.txt);
+      await p.screenshot({ path: SHOTS + '/18-forslag-faller-tilbake-oftest.png' });
+      ok(errs.length === 0, 'L: ingen sidefeil ' + JSON.stringify(errs));
+      await ctx.close();
+    }
     // ---- I: glemt økt fra 8.x (2 t gammel) lukkes og sendes til Strava ----
     const seen = Date.now() - 2 * 3600e3, start = new Date(seen - 20 * 60e3).toISOString();
     const old = { id: 's-gammel', start, seen, manualEx: 'curl', camera: { a: 1 } };

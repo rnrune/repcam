@@ -54,16 +54,30 @@ eq([Logg.cleanKg('82,5'), Logg.cleanKg(-3), Logg.cleanKg(5000), Logg.cleanReps('
 // ---- 9.1 «Neste øvelse»: forslag, ferdig-merking, ingen automatisk lagring ----
 {
   const fx = fixture(), hist = JSON.parse(fx['repcam.sets']);
-  // historikk: benkpress→knebøy (2 økter), benkpress→pullups (1) ⇒ knebøy
-  eq(Logg.suggestNext(Store, hist, 'benkpress', []), { ex: 'knebøy', source: 'history', count: 2 }, 'forslag etter benkpress = knebøy (fra rekkefølgen i historikken)');
-  eq(Logg.suggestNext(Store, hist, 'knebøy', []).ex, 'skråbenk', 'forslag etter knebøy (knebøy→benkpress, →dips, →skråbenk: likt antall, sist brukte vinner = skråbenk 12.12)');
-  eq(Logg.suggestNext(Store, hist, 'pullups', []).source, 'history', 'pullups har etterfølger i historikken');
+  // forslag (9.2): 1) sist tidligere økt, 2) oftest, 3) mest brukt; hopper over ferdige; aldri «fra» selv
+  eq(Logg.suggestNext(Store, hist, 'benkpress', []), { ex: 'knebøy', source: 'recent', count: 2 }, 'forslag etter benkpress = knebøy (siste økt der benkpress hadde etterfølger)');
+  eq(Logg.suggestNext(Store, hist, 'knebøy', []).ex, 'skråbenk', 'etter knebøy: siste økt (12.12) hadde skråbenk');
+  eq(Logg.suggestNext(Store, hist, 'knebøy', []).source, 'recent', 'kilde recent');
+  eq(Logg.suggestNext(Store, hist, 'pullups', []).ex, 'curl', 'etter pullups: siste økt hadde curl (01.12)');
   const noHist = Logg.suggestNext(Store, hist, 'armhevinger', []);
   ok(noHist.source === 'popular' && noHist.ex === 'benkpress', 'ingen historikk for øvelsen: mest brukte (benkpress)');
   eq(Logg.suggestNext(Store, [], 'knebøy', []).ex, 'benkpress', 'helt tom historikk: standardlista, ikke samme øvelse');
-  ok(Logg.suggestNext(Store, hist, 'benkpress', ['knebøy']).ex === 'knebøy', 'forslaget fra historikk vises selv om det er ferdig (kan velges igjen)');
-  const pop = Logg.suggestNext(Store, hist, 'armhevinger', ['benkpress']);
-  ok(pop.ex !== 'benkpress' && pop.ex !== 'armhevinger', 'mest-brukt-reserve hopper over ferdige: ' + pop.ex);
+  {
+    // «sist» og «oftest» er forskjellige: A→B 3 ganger (eldre økter), A→C i den nyeste
+    const mk = (id, day, seq) => seq.map((e, i) => ({ exercise: e, reps: 8, kg: 50, sessionId: id, timestamp: '2026-12-' + day + 'T10:' + String(10 + i) + ':00.000Z' }));
+    const h2 = [].concat(mk('a', '01', ['benkpress', 'dips']), mk('b', '02', ['benkpress', 'dips']), mk('c', '03', ['benkpress', 'dips']), mk('d', '04', ['benkpress', 'curl']));
+    eq(Logg.suggestNext(Store, h2, 'benkpress', []), { ex: 'curl', source: 'recent', count: 1 }, 'sist-prioriteten slår oftest: curl (siste økt) foran dips (3 ganger)');
+    eq(Logg.suggestNext(Store, h2, 'benkpress', ['curl']), { ex: 'dips', source: 'often', count: 3 }, 'curl er ferdig: faller tilbake til oftest (dips)');
+    eq(Logg.suggestNext(Store, h2, 'benkpress', ['curl', 'dips']).source, 'popular', 'begge ferdige: faller tilbake til mest brukt');
+    ok(!['benkpress', 'curl', 'dips'].includes(Logg.suggestNext(Store, h2, 'benkpress', ['curl', 'dips']).ex), 'mest-brukt-reserve hopper over «fra» og ferdige');
+    // pågående økt regnes ikke som «tidligere»
+    const cur = mk('e', '05', ['benkpress', 'roing']);
+    eq(Logg.suggestNext(Store, h2.concat(cur), 'benkpress', [], { excludeSession: 'e' }).ex, 'curl', 'den pågående økta teller ikke som tidligere økt');
+    eq(Logg.suggestNext(Store, h2.concat(cur), 'benkpress', []).ex, 'roing', '(uten ekskludering ville pågående økt vinne – derfor sendes excludeSession fra appen)');
+    // siste økt der øvelsen var SISTE øvelse (ingen etterfølger) hoppes over til en eldre
+    const h3 = [].concat(mk('f', '01', ['benkpress', 'dips']), mk('g', '02', ['knebøy', 'benkpress']));
+    eq(Logg.suggestNext(Store, h3, 'benkpress', []).ex, 'dips', 'økt uten etterfølger hoppes over: bruker eldre økt med etterfølger');
+  }
   ok(['benkpress', 'knebøy', 'pullups', 'dips'].every(x => Logg.suggestNext(Store, hist, x, []).ex !== x), 'forslaget er aldri øvelsen man står på');
   eq(Logg.sessionSeqs(hist).map(s => s.seq), [['benkpress', 'pullups', 'dips'], ['knebøy', 'benkpress'], ['halvmark', 'pullups', 'curl'], ['benkpress', 'knebøy', 'dips', 'roing'], ['benkpress', 'knebøy', 'skråbenk']], 'rekkefølge per økt');
 

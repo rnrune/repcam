@@ -70,23 +70,31 @@
     }
     return out.sort((a, b) => a.start - b.start);
   }
-  // Forslag til neste øvelse etter 'from': den som oftest kom rett etter 'from' i tidligere økter (ved likhet: sist brukt).
-  // Uten slik historikk: første av de mest brukte som ikke er 'from' og ikke er ferdig i denne økta. Aldri 'from' selv.
-  // Returnerer { ex, source: 'history'|'popular'|null, count }.
-  function suggestNext(Store, sets, from, doneIds = []) {
-    const cnt = new Map(), last = new Map();
-    for (const { start, seq } of sessionSeqs(sets)) for (let i = 0; i + 1 < seq.length; i++) {
-      if (seq[i] !== from || seq[i + 1] === from) continue;
-      const n = seq[i + 1]; cnt.set(n, (cnt.get(n) || 0) + 1); last.set(n, Math.max(last.get(n) || 0, start));
+  // Forslag til neste øvelse etter 'from' (9.2). Prioritet:
+  //  1) 'recent': det som kom rett etter 'from' i den SISTE tidligere økta der 'from' hadde en etterfølger,
+  //  2) 'often':  det som oftest kom rett etter 'from' (ved likhet: sist brukt),
+  //  3) 'popular': mest brukte øvelse.
+  // Øvelser som allerede er ferdige i denne økta (doneIds) hoppes over på hvert nivå, og forslaget er aldri 'from' selv.
+  // opts.excludeSession: den pågående økta (er ikke «tidligere»). Returnerer { ex, source, count }.
+  function suggestNext(Store, sets, from, doneIds = [], opts = {}) {
+    const done = new Set(doneIds || []), skip = opts.excludeSession || null;
+    const ok = id => id && id !== from && !done.has(id);
+    const seqs = sessionSeqs((sets || []).filter(s => !skip || !s || s.sessionId !== skip)); // eldste først
+    const cnt = new Map(), last = new Map(); let recent = null;
+    for (const { start, seq } of seqs) {
+      let lastFollow = null;
+      for (let i = 0; i + 1 < seq.length; i++) {
+        if (seq[i] !== from || seq[i + 1] === from) continue;
+        const n = seq[i + 1]; lastFollow = n;
+        cnt.set(n, (cnt.get(n) || 0) + 1); last.set(n, Math.max(last.get(n) || 0, start));
+      }
+      if (lastFollow) recent = lastFollow; // seqs er eldste først ⇒ siste treff er den nyeste økta
     }
-    if (cnt.size) {
-      const best = [...cnt.keys()].sort((a, b) => cnt.get(b) - cnt.get(a) || last.get(b) - last.get(a))[0];
-      return { ex: best, source: 'history', count: cnt.get(best) };
-    }
-    const done = new Set(doneIds || []);
-    const pop = topExercises(Store, sets, 12).filter(id => id !== from);
-    const pick = pop.find(id => !done.has(id)) || pop[0] || null;
-    return { ex: pick, source: pick ? 'popular' : null, count: 0 };
+    if (ok(recent)) return { ex: recent, source: 'recent', count: cnt.get(recent) || 1 };
+    const often = [...cnt.keys()].sort((x, y) => cnt.get(y) - cnt.get(x) || last.get(y) - last.get(x)).find(ok);
+    if (often) return { ex: often, source: 'often', count: cnt.get(often) };
+    const pop = topExercises(Store, sets, 12).find(ok) || PAD.find(ok) || null;
+    return { ex: pop, source: pop ? 'popular' : null, count: 0 };
   }
   // Ferdige øvelser i den aktive økta (lagret i økta som 'done').
   function doneList(store) { const a = store.active(); return a && Array.isArray(a.done) ? a.done.filter(x => typeof x === 'string') : []; }

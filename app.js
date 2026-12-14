@@ -169,13 +169,13 @@ function choose(id) {
 function saveDraft() { if (sel && $('lKg') && $('lReps')) drafts[sel] = { kg: parseNum($('lKg').value), reps: parseNum($('lReps').value) }; }
 function renderPick() {
   const sets = store.sets(), done = Logg.doneList(store);
-  const sug = pickFrom && store.active() ? Logg.suggestNext(Store, sets, pickFrom, done) : null;
+  const sug = pickFrom && store.active() ? Logg.suggestNext(Store, sets, pickFrom, done, { excludeSession: store.active().id }) : null;
   const lastTxt = (id, p) => p.known ? L.t('lg.last', { r: L.t('reps', { n: p.reps }), kg: L.kgf(p.kg) }) : L.t('lg.first');
   let html = '';
   if (pickFrom && store.active()) {
     html += '<div class="nexthd muted">' + (done.includes(pickFrom) ? '✓ ' : '') + esc(L.t('lg.nextFrom', { ex: exName(pickFrom) })) + '</div>';
     if (sug && sug.ex) { const p = Logg.prefill(sets, LS, sug.ex);
-      html += '<div class="exh sugh">' + esc(L.t('lg.suggested')) + '</div><button class="pbtn sug" data-ex="' + sug.ex + '"><span class="ic">' + icon(sug.ex) + '</span><span class="sugtxt"><b>' + esc(exName(sug.ex)) + '</b><small>' + esc(lastTxt(sug.ex, p)) + (sug.source === 'history' ? ' · ' + esc(L.t('lg.usuallyAfter', { ex: exName(pickFrom) })) : '') + '</small></span><span class="go">›</span></button>'; }
+      html += '<div class="exh sugh">' + esc(L.t('lg.suggested')) + '</div><button class="pbtn sug" data-ex="' + sug.ex + '"><span class="ic">' + icon(sug.ex) + '</span><span class="sugtxt"><b>' + esc(exName(sug.ex)) + '</b><small>' + esc(lastTxt(sug.ex, p)) + ' · ' + esc(L.t('lg.reason.' + sug.source, { ex: exName(pickFrom) })) + '</small></span><span class="go">›</span></button>'; }
   }
   const ids = topEx().slice();
   for (const id of done) if (!ids.includes(id)) ids.push(id); // ferdige øvelser vises alltid (med hake), selv om de ikke er blant de mest brukte
