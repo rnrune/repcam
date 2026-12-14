@@ -49,5 +49,15 @@ const empty = mem(), r6 = Migrate.run(empty); ok(!r6.backedUp && empty.getItem('
   ok(r.skipped && JSON.stringify(ls0.m) === snap, '9.0-data (schema 9) er byte-identiske etter migreringen i 9.1');
   eq(Logg.doneList(Store.createStore(ls0)), [], 'pågående 9.0-økt: ingen ferdige øvelser, ingen feil');
 }
+// 9.1 → 9.2: pågående 9.1-økt (ex, done, pick – ingen ss) og lagrede sett røres ikke; ingen ny migrering (schema uendret)
+{
+  const fx = fixture(), ls0 = mem(fx); Migrate.run(ls0, new Date('2026-12-14T19:00:00Z'));
+  ls0.setItem('repcam.active', JSON.stringify({ id: 's-live91', start: '2026-12-14T21:00:00.000Z', ex: 'dips', done: ['knebøy'], pick: 'benkpress', seen: 1797280000000 }));
+  const snap = JSON.stringify(ls0.m), r = Migrate.run(ls0, new Date('2026-12-14T22:00:00Z'));
+  ok(r.skipped && JSON.stringify(ls0.m) === snap, '9.1-data med pågående økt er byte-identiske etter migreringen i 9.2');
+  const st = Store.createStore(ls0);
+  eq([Logg.doneList(st), Logg.ssOf(st), st.active().pick], [['knebøy'], null, 'benkpress'], 'pågående 9.1-økt: ferdig-liste og valg intakt, ingen supersett');
+  eq(ls0.getItem('repcam.schema'), '9', 'skjemaet er fortsatt 9 (ingen ny migrering i 9.2)');
+}
 Promise.all([Migrate.dropClipQueue(null), new Promise(res => { let nm = null; const idb = { deleteDatabase: n => { nm = n; const r = {}; setTimeout(() => r.onsuccess(), 0); return r; } }; Migrate.dropClipQueue(idb).then(v => res([nm, v])); })]).then(([a, b]) => {
   eq(a, false, 'ingen IndexedDB: false uten feil'); eq(b, ['newrun-feedback', true], 'klippkøen (IndexedDB newrun-feedback) slettes'); done('test-migrate'); });

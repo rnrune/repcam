@@ -35,7 +35,7 @@ const inView = (p, sel) => p.evaluate(s => { const b = document.querySelector(s)
     let { ctx, p, errs, reqs } = await open();
     const before = (await jget(p, 'repcam.sets')).length;
     // ---- A: start ----
-    ok((await p.evaluate(() => window.__repcam.APP_VERSION)) === '9.1', 'A: versjon 9.1');
+    ok((await p.evaluate(() => window.__repcam.APP_VERSION)) === '9.2', 'A: versjon 9.2');
     ok(await p.isVisible('#pickState') && !(await p.isVisible('#logState')), 'A: åpner rett på «Hva skal du løfte?» (logging)');
     const names = await p.$$eval('#pickGrid .pbtn b', e => e.map(x => x.textContent));
     ok(JSON.stringify(names) === JSON.stringify(['Benkpress', 'Knebøy', 'Pull-ups', 'Dips', 'Rumensk markløft', 'EZ-curl']), 'A: mest brukte først, som store knapper: ' + names.join(', '));
@@ -118,7 +118,7 @@ const inView = (p, sel) => p.evaluate(s => { const b = document.querySelector(s)
     ok((await p.$$('#histList details.sess')).length === 6, 'F: historikk viser 6 økter (5 gamle + ny)');
     await p.screenshot({ path: SHOTS + '/06-historikk.png' });
     await p.click('#tabs [data-v="profil"]'); await p.waitForTimeout(200);
-    ok(/9\.1/.test(await p.textContent('#ver')), 'F: profil viser versjon 9.1');
+    ok(/9\.2/.test(await p.textContent('#ver')), 'F: profil viser versjon 9.2');
     await p.screenshot({ path: SHOTS + '/07-profil.png' });
     // ---- G: ingen kamera, ingen klipp, ingen feedback-trafikk ----
     ok((await p.evaluate(() => window.__gum)) === 0, 'G: kamera forespurt 0 ganger');
@@ -318,6 +318,18 @@ const inView = (p, sel) => p.evaluate(s => { const b = document.querySelector(s)
       ok(ord.join() === 'Knebøy,Benkpress,Pull-ups,Benkpress,Pull-ups', 'N: supersett-blokka flyttes samlet og beholder A,B,A,B: ' + ord.join());
       await p.locator('#histList details.sess[open]').first().screenshot({ path: SHOTS + '/26-supersett-historikk-flyttet.png' });
       ok(errs.length === 0, 'N: ingen sidefeil ' + JSON.stringify(errs));
+      await ctx.close();
+    }
+    // ---- O (9.2): pågående økt fra 9.1 (uten ss-felt) fortsetter uten feil ----
+    {
+      const act = { id: 's-live91', start: new Date(Date.now() - 20 * 60e3).toISOString(), ex: 'dips', done: ['knebøy'], seen: Date.now() };
+      ({ ctx, p, errs } = await open({ 'repcam.active': JSON.stringify(act) }));
+      ok(await p.isVisible('#logState') && /Dips/.test(await p.textContent('#lTitle')) && !(await p.isVisible('#ssTag')), 'O: pågående 9.1-økt åpnes på Dips som vanlig øvelse (ingen supersett)');
+      await p.click('#saveSet'); await p.waitForTimeout(250);
+      ok(/Dips/.test(await p.textContent('#lTitle')) && (await jget(p, 'repcam.active')).done.join() === 'knebøy', 'O: lagring i pågående økt virker, ferdig-liste intakt');
+      await p.click('#nextEx'); await p.waitForTimeout(250);
+      ok(await p.isVisible('#pickState') && (await p.$$('#pickGrid .pbtn.sug')).length === 1, 'O: Neste øvelse viser forslag');
+      ok(errs.length === 0, 'O: ingen sidefeil ' + JSON.stringify(errs));
       await ctx.close();
     }
     // ---- I: glemt økt fra 8.x (2 t gammel) lukkes og sendes til Strava ----

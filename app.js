@@ -1,8 +1,8 @@
-// Newrun Lift 9.1 – manuell logging. 9.1: «Neste øvelse» kvitterer øvelsen som ferdig og åpner velgeren med forslag. Ingen kamera, ingen telling: velg øvelse, juster kg/reps (husker forrige gang), ett trykk lagrer.
+// Newrun Lift 9.2 – manuell logging. 9.2: endre rekkefølge i Historikk, supersett, forslag fra historikk. 9.1: «Neste øvelse» kvitterer øvelsen som ferdig og åpner velgeren med forslag. Ingen kamera, ingen telling: velg øvelse, juster kg/reps (husker forrige gang), ett trykk lagrer.
 // «Avslutt økt» sender til Strava som før (strava.js uendret). Data i localStorage er de samme som i 8.x (se migrate.js).
 const $ = id => document.getElementById(id);
 const LS = localStorage;
-const APP_VERSION = '9.1';
+const APP_VERSION = '9.2';
 const AWAY_END_MS = 30 * 60e3;   // appen har vært borte så lenge uten trykk: økta avsluttes ved neste åpning (sluttid = siste trykk)
 const IDLE_END_MS = 30 * 60e3;   // åpen skjerm uten trykk så lenge: økta avsluttes av seg selv
 const IDLE_WAKE_MS = 10 * 60e3;  // skjermen får slukke etter så lang tid uten trykk
