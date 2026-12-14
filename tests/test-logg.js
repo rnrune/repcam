@@ -50,4 +50,49 @@ eq(Logg.currentEx(s2, ['knebøy']), null, 'ukjent øvelse ignoreres');
 // +/-
 eq(Logg.bump(80, 1, 2.5), 82.5, '+2.5'); eq(Logg.bump(1, -1, 2.5), 0, 'kg under 0 klippes til 0'); eq(Logg.bump(0, -1, 1), 0, 'reps/kg under 0'); eq(Logg.bump(7, 1, 1), 8, '+1 rep'); eq(Logg.bump(0.1, 1, 0.2), 0.3, 'ingen flyttallsstøy');
 eq([Logg.cleanKg('82,5'), Logg.cleanKg(-3), Logg.cleanKg(5000), Logg.cleanReps('7.6'), Logg.cleanReps(-2)], [0, 0, 999, 8, 0], 'rens av input');
+
+// ---- 9.1 «Neste øvelse»: forslag, ferdig-merking, ingen automatisk lagring ----
+{
+  const fx = fixture(), hist = JSON.parse(fx['repcam.sets']);
+  // historikk: benkpress→knebøy (2 økter), benkpress→pullups (1) ⇒ knebøy
+  eq(Logg.suggestNext(Store, hist, 'benkpress', []), { ex: 'knebøy', source: 'history', count: 2 }, 'forslag etter benkpress = knebøy (fra rekkefølgen i historikken)');
+  eq(Logg.suggestNext(Store, hist, 'knebøy', []).ex, 'skråbenk', 'forslag etter knebøy (knebøy→benkpress, →dips, →skråbenk: likt antall, sist brukte vinner = skråbenk 12.12)');
+  eq(Logg.suggestNext(Store, hist, 'pullups', []).source, 'history', 'pullups har etterfølger i historikken');
+  const noHist = Logg.suggestNext(Store, hist, 'armhevinger', []);
+  ok(noHist.source === 'popular' && noHist.ex === 'benkpress', 'ingen historikk for øvelsen: mest brukte (benkpress)');
+  eq(Logg.suggestNext(Store, [], 'knebøy', []).ex, 'benkpress', 'helt tom historikk: standardlista, ikke samme øvelse');
+  ok(Logg.suggestNext(Store, hist, 'benkpress', ['knebøy']).ex === 'knebøy', 'forslaget fra historikk vises selv om det er ferdig (kan velges igjen)');
+  const pop = Logg.suggestNext(Store, hist, 'armhevinger', ['benkpress']);
+  ok(pop.ex !== 'benkpress' && pop.ex !== 'armhevinger', 'mest-brukt-reserve hopper over ferdige: ' + pop.ex);
+  ok(['benkpress', 'knebøy', 'pullups', 'dips'].every(x => Logg.suggestNext(Store, hist, x, []).ex !== x), 'forslaget er aldri øvelsen man står på');
+  eq(Logg.sessionSeqs(hist).map(s => s.seq), [['benkpress', 'pullups', 'dips'], ['knebøy', 'benkpress'], ['halvmark', 'pullups', 'curl'], ['benkpress', 'knebøy', 'dips', 'roing'], ['benkpress', 'knebøy', 'skråbenk']], 'rekkefølge per økt');
+
+  // ferdig-merking
+  const ls = mem(fx), st = Store.createStore(ls), T = new Date('2026-12-14T10:00:00Z');
+  st.startSession(T);
+  eq(Logg.doneList(st), [], 'ingen ferdige ved start');
+  eq(Logg.markDone(st, 'benkpress'), false, '0 sett på øvelsen: merkes ikke ferdig (bare bytt)');
+  eq(Logg.doneList(st), [], 'fortsatt ingen ferdige');
+  const n0 = st.sets().length;
+  Logg.saveSet(st, ls, 'benkpress', 80, 8, T);
+  const n1 = st.sets().length;
+  eq(Logg.markDone(st, 'benkpress'), true, 'med sett: merkes ferdig');
+  eq(Logg.doneList(st), ['benkpress'], 'benkpress er ferdig');
+  eq(st.sets().length, n1, 'merking lagrer ingen sett');
+  Logg.markDone(st, 'benkpress'); eq(Logg.doneList(st), ['benkpress'], 'merking to ganger gir ikke dubletter');
+  eq(st.active().ex, 'benkpress', 'andre felt i økta er urørt');
+  Logg.saveSet(st, ls, 'knebøy', 100, 5, new Date('2026-12-14T10:05:00Z'));
+  Logg.markDone(st, 'knebøy'); eq(Logg.doneList(st), ['benkpress', 'knebøy'], 'to ferdige');
+  eq(Logg.unmarkDone(st, 'benkpress'), true, 'nytt sett på ferdig øvelse fjerner haken');
+  eq(Logg.doneList(st), ['knebøy'], 'bare knebøy ferdig');
+  eq(Logg.unmarkDone(st, 'dips'), false, 'fjerne merke som ikke finnes gjør ingenting');
+  // lagret i økta: tåler ny Store-instans (omlasting)
+  eq(Logg.doneList(Store.createStore(ls)), ['knebøy'], 'ferdig-merking overlever omlasting');
+  const before = st.sets().length; st.endSession(new Date('2026-12-14T10:30:00Z'));
+  eq(Logg.doneList(st), [], 'etter avsluttet økt er ingen ferdig');
+  ok(st.sets().length === before && before === n0 + 2, 'historikken har bare de lagrede settene');
+  // 9.0-økt uten done-felt
+  const ls9 = mem({ ...fx, 'repcam.schema': '9', 'repcam.active': JSON.stringify({ id: 's-x', start: '2026-12-14T10:00:00.000Z', ex: 'dips' }) });
+  eq(Logg.doneList(Store.createStore(ls9)), [], 'økt fra 9.0 uten done-felt: tom liste, ingen feil');
+}
 done('test-logg');

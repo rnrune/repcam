@@ -6,7 +6,7 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 [hidden]{display:none!important}
 .view{display:none;padding:calc(env(safe-area-inset-top) + 18px) calc(env(safe-area-inset-right) + 18px) calc(env(safe-area-inset-bottom) + 96px) calc(env(safe-area-inset-left) + 18px);max-width:560px;margin:0 auto;animation:fade .2s ease}
 .view.on{display:block}@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-#view-logg.logging{padding-bottom:calc(env(safe-area-inset-bottom) + 190px)}
+#view-logg.logging{padding-bottom:calc(env(safe-area-inset-bottom) + 318px)}
 .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
 .greet{color:var(--mu);font-weight:600;font-size:15px;min-height:20px}
 h1{margin:2px 0 0;font-size:28px;letter-spacing:-.02em;font-weight:800}
@@ -41,7 +41,7 @@ h2{margin:0;font-size:18px;font-weight:750;letter-spacing:-.01em}
 .stepper.big button{width:76px;height:76px;border-radius:20px;font-size:36px}
 .stepper.big .val{font-size:46px;letter-spacing:-.02em}
 /* lagre-knapp ligger over fanene, innen rekkevidde for tommelen */
-.savebar{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 66px);max-width:560px;margin:0 auto;padding:12px 18px 10px;background:linear-gradient(to bottom,transparent,var(--bg) 28%);z-index:4}
+.savebar{display:flex;flex-direction:column;gap:16px;position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 66px);max-width:560px;margin:0 auto;padding:12px 18px 10px;background:linear-gradient(to bottom,transparent,var(--bg) 28%);z-index:4}
 .savebar .grad{margin:0;min-height:64px;font-size:21px;border-radius:20px;box-shadow:0 10px 26px rgba(255,60,110,.35)}
 .grad{width:100%;margin-top:12px;min-height:54px;border:0;border-radius:16px;color:#fff;font-size:18px;font-weight:800;background:linear-gradient(120deg,var(--g1),var(--g2))}
 .grad:active{transform:scale(.985)}.grad:disabled{opacity:.6}
@@ -88,3 +88,40 @@ details.sess[open] .chev{transform:rotate(90deg)}
 .sdet{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}.sdet .addset{flex:1;margin-top:8px}
 .sessdel{width:auto;min-height:36px;margin:8px 0 0 auto;padding:0 10px;border-radius:12px;font-size:15px;flex:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* 9.1 «Neste øvelse»: sekundær knapp over «Lagre sett», med luft mellom så de ikke forveksles */
+
+.nextbtn{width:100%;min-height:50px;border-radius:18px;border:2px solid var(--acc);background:var(--card);color:var(--acc);font-size:18px;font-weight:800}
+.nextbtn:active{transform:scale(.985)}
+#view-logg.logging{padding-bottom:calc(env(safe-area-inset-bottom) + 190px)}
+
+.chip .chk{color:var(--ok);font-weight:900}.chip.on .chk{color:#fff}
+.chip.done:not(.on){opacity:.75}
+/* velger etter «Neste øvelse» */
+.nexthd{font-weight:650;margin:0 2px 12px}
+.sugh{margin:0 2px 8px;color:var(--acc)}
+.pbtn.sug{width:100%;min-height:84px;flex-direction:row;align-items:center;justify-content:flex-start;gap:14px;margin-bottom:16px;border:2px solid var(--acc)}
+.pbtn.sug .ic{font-size:34px}.pbtn.sug .sugtxt{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}.pbtn.sug b{font-size:20px}
+.pbtn.sug .go{font-size:30px;color:var(--acc);font-weight:700}
+.pbtn{position:relative}
+.pbtn .chk{position:absolute;top:10px;right:12px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--ok);color:#fff;font-weight:900;font-size:15px}
+.pbtn.done{opacity:.55;box-shadow:none}
+.pbtn.done .chk{opacity:1}
+
+/* 9.1: litt tettere loggskjerm, så settlista og angre/avslutt får plass over de faste knappene */
+#view-logg.logging{padding-top:calc(env(safe-area-inset-top) + 10px)}
+#view-logg.logging .top{margin-bottom:8px}
+#view-logg.logging h1{font-size:25px}
+#view-logg.logging .chips{padding-bottom:4px}
+#view-logg.logging .lab{margin-top:4px}
+#view-logg.logging .stepper.big{margin:4px 0;padding:6px}
+#view-logg.logging .stepper.big button{width:60px;height:54px;font-size:30px}
+#view-logg.logging .stepper.big .val{font-size:38px}
+#view-logg.logging .sec{margin:8px 2px 6px}
+#view-logg.logging .card{margin-bottom:8px;padding:10px 16px}
+#view-logg.logging .setrow{min-height:42px;padding:8px 0}
+
+/* 9.1: angre/avslutt ligger i den faste linja over «Neste øvelse», så ingenting havner bak knappene */
+.savebar .bar2{margin:0 0 2px;gap:10px}
+.savebar .bar2 .ghost{margin-top:0;min-height:40px;background:var(--card);font-size:15px;padding:0 8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+

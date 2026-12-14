@@ -1,8 +1,8 @@
-// Newrun Lift 9.0 – manuell logging. Ingen kamera, ingen telling: velg øvelse, juster kg/reps (husker forrige gang), ett trykk lagrer.
+// Newrun Lift 9.1 – manuell logging. 9.1: «Neste øvelse» kvitterer øvelsen som ferdig og åpner velgeren med forslag. Ingen kamera, ingen telling: velg øvelse, juster kg/reps (husker forrige gang), ett trykk lagrer.
 // «Avslutt økt» sender til Strava som før (strava.js uendret). Data i localStorage er de samme som i 8.x (se migrate.js).
 const $ = id => document.getElementById(id);
 const LS = localStorage;
-const APP_VERSION = '9.0';
+const APP_VERSION = '9.1';
 const AWAY_END_MS = 30 * 60e3;   // appen har vært borte så lenge uten trykk: økta avsluttes ved neste åpning (sluttid = siste trykk)
 const IDLE_END_MS = 30 * 60e3;   // åpen skjerm uten trykk så lenge: økta avsluttes av seg selv
 const IDLE_WAKE_MS = 10 * 60e3;  // skjermen får slukke etter så lang tid uten trykk
@@ -153,30 +153,42 @@ function openAdd(sid, after) {
 }
 
 /* ---------- Logg: velg øvelse → kg og reps (husket) → ett trykk lagrer ---------- */
+let pickFrom = null; // 9.1: øvelsen vi trykket «Neste øvelse» fra (null = vanlig velger)
 let sel = null, ctlFor = null, topCache = null, drafts = {}, lastSave = 0, armT = 0, lastAct = Date.now(), lastTouch = 0;
 const topEx = () => topCache || (topCache = Logg.topExercises(Store, store.sets(), 6));
 const nextVals = ex => drafts[ex] || Logg.prefill(store.sets(), LS, ex);
 function choose(id) {
   if (!id) return;
   if (sel && ctlFor === sel) saveDraft();
-  sel = id; ctlFor = null;
+  sel = id; ctlFor = null; pickFrom = null;
   if (!store.active()) store.startSession();
-  store.touchActive({ ex: id, seen: Date.now() }); lastAct = Date.now();
+  store.touchActive({ ex: id, pick: null, seen: Date.now() }); lastAct = Date.now();
   wake.on();
   renderLogg(); window.scrollTo(0, 0);
 }
 function saveDraft() { if (sel && $('lKg') && $('lReps')) drafts[sel] = { kg: parseNum($('lKg').value), reps: parseNum($('lReps').value) }; }
 function renderPick() {
-  const sets = store.sets();
-  $('pickGrid').innerHTML = topEx().map(id => { const p = Logg.prefill(sets, LS, id);
-    return `<button class="pbtn" data-ex="${id}"><span class="ic">${icon(id)}</span><b>${esc(exName(id))}</b><small>${p.known ? L.t('lg.last', { r: L.t('reps', { n: p.reps }), kg: L.kgf(p.kg) }) : L.t('lg.first')}</small></button>`; }).join('');
+  const sets = store.sets(), done = Logg.doneList(store);
+  const sug = pickFrom && store.active() ? Logg.suggestNext(Store, sets, pickFrom, done) : null;
+  const lastTxt = (id, p) => p.known ? L.t('lg.last', { r: L.t('reps', { n: p.reps }), kg: L.kgf(p.kg) }) : L.t('lg.first');
+  let html = '';
+  if (pickFrom && store.active()) {
+    html += '<div class="nexthd muted">' + (done.includes(pickFrom) ? '✓ ' : '') + esc(L.t('lg.nextFrom', { ex: exName(pickFrom) })) + '</div>';
+    if (sug && sug.ex) { const p = Logg.prefill(sets, LS, sug.ex);
+      html += '<div class="exh sugh">' + esc(L.t('lg.suggested')) + '</div><button class="pbtn sug" data-ex="' + sug.ex + '"><span class="ic">' + icon(sug.ex) + '</span><span class="sugtxt"><b>' + esc(exName(sug.ex)) + '</b><small>' + esc(lastTxt(sug.ex, p)) + (sug.source === 'history' ? ' · ' + esc(L.t('lg.usuallyAfter', { ex: exName(pickFrom) })) : '') + '</small></span><span class="go">›</span></button>'; }
+  }
+  const ids = topEx().slice();
+  for (const id of done) if (!ids.includes(id)) ids.push(id); // ferdige øvelser vises alltid (med hake), selv om de ikke er blant de mest brukte
+  html += '<div class="pgrid">' + ids.map(id => { const p = Logg.prefill(sets, LS, id), d = done.includes(id);
+    return '<button class="pbtn' + (d ? ' done' : '') + (sug && sug.ex === id ? ' issug' : '') + '" data-ex="' + id + '">' + (d ? '<span class="chk" aria-label="' + esc(L.t('lg.doneEx')) + '">✓</span>' : '') + '<span class="ic">' + icon(id) + '</span><b>' + esc(exName(id)) + '</b><small>' + esc(d ? L.t('lg.doneEx') + ' · ' : '') + esc(lastTxt(id, p)) + '</small></button>'; }).join('') + '</div>';
+  $('pickGrid').innerHTML = html;
 }
 function renderLogg() {
   const a = store.active(), now = Date.now();
   if (sel && !a) sel = null;
   const mineAll = Logg.sessionSets(store);
   $('sessInfo').textContent = a ? L.t('lg.running', { m: Math.max(0, Math.floor((now - new Date(a.start)) / 60e3)), s: L.t('sets', { n: mineAll.length }) }) : L.t('lg.idle');
-  $('lTitle').textContent = sel ? icon(sel) + ' ' + exName(sel) : L.t('lg.pickTitle');
+  $('lTitle').textContent = sel ? icon(sel) + ' ' + exName(sel) : (pickFrom && a ? L.t('lg.nextTitle') : L.t('lg.pickTitle'));
   $('pickState').hidden = !!sel; $('logState').hidden = !sel;
   $('saveBar').hidden = !sel || cur !== 'logg';
   $('view-logg').classList.toggle('logging', !!sel);
@@ -184,7 +196,8 @@ function renderLogg() {
   if (!sel) { renderPick(); return; }
   // bytteknapper: mest brukte (fast rekkefølge mens økta varer) + valgt øvelse + «alle»
   const ids = topEx().includes(sel) ? topEx() : [sel, ...topEx()].slice(0, 7);
-  $('chips').innerHTML = ids.map(id => `<button class="chip ${id === sel ? 'on' : ''}" data-ex="${id}">${icon(id)} ${esc(exName(id))}</button>`).join('') + `<button class="chip more" data-all="1" aria-label="${esc(L.t('lg.all'))}">＋</button>`;
+  const doneNow = Logg.doneList(store);
+  $('chips').innerHTML = ids.map(id => `<button class="chip ${id === sel ? 'on' : ''}${doneNow.includes(id) ? ' done' : ''}" data-ex="${id}">${doneNow.includes(id) ? '<span class="chk">✓</span> ' : ''}${icon(id)} ${esc(exName(id))}</button>`).join('') + `<button class="chip more" data-all="1" aria-label="${esc(L.t('lg.all'))}">＋</button>`;
   if (ctlFor !== sel) {
     const p = nextVals(sel);
     $('kgBox').innerHTML = stepper('lKg', p.kg, Logg.STEP_KG, x => L.nf(x, 2), { big: true });
@@ -194,6 +207,7 @@ function renderLogg() {
   }
   const mine = Logg.sessionSets(store, sel);
   $('saveSet').textContent = L.t('lg.saveN', { n: mine.length + 1 });
+  $('nextEx').textContent = L.t('lg.next') + ' ›';
   $('listTitle').textContent = L.t('lg.setsHere', { ex: exName(sel) });
   $('listVol').textContent = mine.length ? L.nf(Store.volume(mine)) + ' kg' : '';
   $('setList').innerHTML = mine.length ? mine.map((x, i) => `<div class="setrow" data-ts="${esc(x.timestamp)}" role="button" tabindex="0"><span><b>${i + 1}</b> · ${L.t('reps', { n: x.reps })} × ${L.kgf(x.kg)}</span><span class="muted">✎</span></div>`).join('') : `<div class="muted">${L.t('lg.nothing')}</div>`;
@@ -215,10 +229,21 @@ $('saveSet').onclick = () => {
   saveDraft(); const v = drafts[sel];
   const rec = Logg.saveSet(store, LS, sel, v.kg, v.reps, new Date(now));
   if (!rec) { toast(L.t('lg.needReps')); return; }
+  Logg.unmarkDone(store, sel);
   lastSave = now; lastAct = now; wake.on(); navigator.vibrate?.(12);
   const n = Logg.sessionSets(store, sel).length;
   toast(L.t('lg.savedToast', { n, r: rec.reps, kg: L.kgf(rec.kg) }), doUndo);
   renderLogg();
+};
+// 9.1 «Neste øvelse»: kvitterer øvelsen som ferdig (bare hvis den har sett) og åpner velgeren med forslag. Lagrer ALDRI et sett.
+$('nextEx').onclick = () => {
+  if (!sel) return;
+  const from = sel; saveDraft();
+  Logg.markDone(store, from);
+  pickFrom = from; sel = null; ctlFor = null; lastAct = Date.now();
+  store.touchActive({ pick: from, seen: lastAct });
+  hideToast(); disarmEnd();
+  renderLogg(); window.scrollTo(0, 0);
 };
 $('undo').onclick = doUndo;
 function doUndo() {
@@ -235,7 +260,7 @@ $('endBtn').onclick = () => {
 };
 function endWorkout(at, silent) {
   disarmEnd(); hideToast(); const sum = store.endSession(at || new Date());
-  wake.off(); drafts = {}; sel = null; ctlFor = null; topCache = null;
+  wake.off(); drafts = {}; sel = null; ctlFor = null; topCache = null; pickFrom = null;
   if (sum && sum.sets) { queueStrava(sum); stravaSync(); if (!silent) setTimeout(() => showSummary(sum), 150); }
   renderLogg();
 }
@@ -380,7 +405,7 @@ addEventListener('hashchange', route);
 setLang();
 // Økt fra forrige åpning: glemt lenge nok = lukkes nå med sluttid ved siste trykk (og sendes til Strava), ellers fortsetter den.
 awayCheck();
-{ const a = store.active(); if (a) { sel = Logg.currentEx(store, EX_IDS); lastAct = Math.max(Date.now() - 1000, 0); if (sel) wake.on(); } }
+{ const a = store.active(); if (a) { if (a.pick && EX_IDS.includes(a.pick)) pickFrom = a.pick; else sel = Logg.currentEx(store, EX_IDS); lastAct = Math.max(Date.now() - 1000, 0); if (sel) wake.on(); } }
 if (/^#\/(okt|ovelser)/.test(location.hash)) history.replaceState(null, '', location.pathname);
 route();
 if (/[?&](code|error)=/.test(location.search)) {

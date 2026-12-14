@@ -5,14 +5,14 @@
 <meta name="theme-color" content="#f5f6fa" id="tc"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"><link rel="icon" type="image/png" sizes="192x192" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
 <title>Newrun Lift</title>
 <script>(function(){var t=localStorage.getItem('repcam.theme')||'auto';var d=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';})()</script>
-<link rel="stylesheet" href="style.css?v=9.0">
+<link rel="stylesheet" href="style.css?v=9.1">
 </head><body>
 <main id="app">
 <section class="view" id="view-logg">
   <div id="stravaNote"></div>
   <header class="top"><div><div class="greet" id="sessInfo"></div><h1 id="lTitle"></h1></div></header>
   <div id="pickState">
-    <div class="pgrid" id="pickGrid"></div>
+    <div id="pickGrid"></div>
     <button class="ghost" id="allEx" data-i="lg.all"></button>
   </div>
   <div id="logState" hidden>
@@ -23,7 +23,6 @@
     <div id="repsBox"></div>
     <div class="sec"><h2 id="listTitle"></h2><span class="muted" id="listVol"></span></div>
     <div class="card" id="setList"></div>
-    <div class="row2"><button class="ghost" id="undo"></button><button class="ghost" id="endBtn" data-i="w.finish"></button></div>
   </div>
 </section>
 <section class="view" id="view-historikk"><header class="top"><h1 data-i="hist.title"></h1></header><div id="histList"></div></section>
@@ -42,7 +41,7 @@
   <div class="muted small center" id="ver"></div>
 </section>
 </main>
-<div class="savebar" id="saveBar" hidden><button class="grad" id="saveSet"></button></div>
+<div class="savebar" id="saveBar" hidden><div class="row2 bar2"><button class="ghost" id="undo"></button><button class="ghost" id="endBtn" data-i="w.finish"></button></div><button class="nextbtn" id="nextEx"></button><button class="grad" id="saveSet"></button></div>
 <div class="toast" id="toast" role="status"></div>
 <nav id="tabs">
   <a href="#/" data-v="logg"><svg viewBox="0 0 24 24"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg><span data-i="tab.log"></span></a>
@@ -51,12 +50,12 @@
 </nav>
 <div id="sheetBg" class="sheet-bg"></div>
 <div id="sheet" class="sheet" role="dialog" aria-modal="true"></div>
-<script src="i18n.js?v=9.0"></script>
-<script src="store.js?v=9.0"></script>
-<script src="logg.js?v=9.0"></script>
-<script src="migrate.js?v=9.0"></script>
-<script src="strava-config.js?v=9.0"></script>
-<script src="strava.js?v=9.0"></script>
-<script src="wake.js?v=9.0"></script>
-<script src="app.js?v=9.0"></script>
+<script src="i18n.js?v=9.1"></script>
+<script src="store.js?v=9.1"></script>
+<script src="logg.js?v=9.1"></script>
+<script src="migrate.js?v=9.1"></script>
+<script src="strava-config.js?v=9.1"></script>
+<script src="strava.js?v=9.1"></script>
+<script src="wake.js?v=9.1"></script>
+<script src="app.js?v=9.1"></script>
 </body></html>

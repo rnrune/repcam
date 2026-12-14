@@ -35,7 +35,7 @@ const inView = (p, sel) => p.evaluate(s => { const b = document.querySelector(s)
     let { ctx, p, errs, reqs } = await open();
     const before = (await jget(p, 'repcam.sets')).length;
     // ---- A: start ----
-    ok((await p.evaluate(() => window.__repcam.APP_VERSION)) === '9.0', 'A: versjon 9.0');
+    ok((await p.evaluate(() => window.__repcam.APP_VERSION)) === '9.1', 'A: versjon 9.1');
     ok(await p.isVisible('#pickState') && !(await p.isVisible('#logState')), 'A: åpner rett på «Hva skal du løfte?» (logging)');
     const names = await p.$$eval('#pickGrid .pbtn b', e => e.map(x => x.textContent));
     ok(JSON.stringify(names) === JSON.stringify(['Benkpress', 'Knebøy', 'Pull-ups', 'Dips', 'Rumensk markløft', 'EZ-curl']), 'A: mest brukte først, som store knapper: ' + names.join(', '));
@@ -118,7 +118,7 @@ const inView = (p, sel) => p.evaluate(s => { const b = document.querySelector(s)
     ok((await p.$$('#histList details.sess')).length === 6, 'F: historikk viser 6 økter (5 gamle + ny)');
     await p.screenshot({ path: SHOTS + '/06-historikk.png' });
     await p.click('#tabs [data-v="profil"]'); await p.waitForTimeout(200);
-    ok(/9\.0/.test(await p.textContent('#ver')), 'F: profil viser versjon 9.0');
+    ok(/9\.1/.test(await p.textContent('#ver')), 'F: profil viser versjon 9.1');
     await p.screenshot({ path: SHOTS + '/07-profil.png' });
     // ---- G: ingen kamera, ingen klipp, ingen feedback-trafikk ----
     ok((await p.evaluate(() => window.__gum)) === 0, 'G: kamera forespurt 0 ganger');
@@ -131,6 +131,70 @@ const inView = (p, sel) => p.evaluate(s => { const b = document.querySelector(s)
     await p.goto(URL0 + '#/'); await p.reload(); await p.waitForSelector('#view-logg.on');
     ok((await jget(p, 'repcam.sets')).length === before + 2 && await p.isVisible('#pickState'), 'H: etter omstart: data intakt og tilbake på startskjermen');
     ok(await p.evaluate(() => window.__repcam.migration.skipped === true), 'H: migrering kjører ikke på nytt');
+    await ctx.close();
+    // ---- K: 9.1 «Neste øvelse» ----
+    ({ ctx, p, errs } = await open());
+    const k0 = (await jget(p, 'repcam.sets')).length;
+    await p.click('#pickGrid [data-ex="benkpress"]');
+    ok(await p.isVisible('#nextEx') && (await p.textContent('#nextEx')).includes('Neste øvelse'), 'K: «Neste øvelse»-knapp synlig på loggskjermen: ' + (await p.textContent('#nextEx')));
+    ok(await inView(p, '#nextEx') && await inView(p, '#saveSet'), 'K: begge knappene synlige uten rulling');
+    const gap = await p.evaluate(() => { const a = document.getElementById('nextEx').getBoundingClientRect(), b = document.getElementById('saveSet').getBoundingClientRect(); return { gap: b.top - a.bottom, nextH: a.height, saveH: b.height, nextBelow: a.top > innerHeight * 0.5 }; });
+    ok(gap.gap >= 14, 'K: luft mellom «Neste øvelse» og «Lagre sett»: ' + gap.gap.toFixed(0) + ' px');
+    ok(gap.saveH > gap.nextH, 'K: «Lagre sett» er større enn «Neste øvelse» (primær handling)');
+    await p.screenshot({ path: SHOTS + '/10-logg-neste-ovelse-knapp.png' });
+    // 0 sett: bare bytt, ingenting merkes ferdig
+    await p.click('#nextEx'); await p.waitForTimeout(200);
+    ok(await p.isVisible('#pickState') && !(await p.isVisible('#logState')), 'K: 0 sett: «Neste øvelse» åpner velgeren');
+    ok(!(await p.isVisible('#saveBar')), 'K: «Lagre sett» er skjult i velgeren');
+    let act = await jget(p, 'repcam.active');
+    ok(!act.done || act.done.length === 0, 'K: 0 sett: øvelsen merkes ikke ferdig');
+    ok((await jget(p, 'repcam.sets')).length === k0, 'K: ingen sett lagret av knappen');
+    ok((await p.$$('#pickGrid .pbtn.sug')).length === 1 && (await p.$eval('#pickGrid .pbtn.sug', e => e.dataset.ex)) === 'knebøy', 'K: forslag øverst etter benkpress = knebøy');
+    await p.click('#pickGrid .pgrid [data-ex="benkpress"]');
+    // lagre ett sett, så neste
+    await p.waitForTimeout(450); await p.click('#saveSet'); await p.waitForTimeout(300);
+    const k1 = (await jget(p, 'repcam.sets')).length;
+    ok(k1 === k0 + 1, 'K: ett sett lagret');
+    await p.click('#nextEx'); await p.waitForTimeout(300);
+    ok((await jget(p, 'repcam.sets')).length === k1, 'K: «Neste øvelse» lagrer IKKE et sett automatisk');
+    act = await jget(p, 'repcam.active');
+    ok(JSON.stringify(act.done) === JSON.stringify(['benkpress']), 'K: benkpress merket ferdig: ' + JSON.stringify(act.done));
+    ok(await p.isVisible('#pickState'), 'K: velgeren er åpen');
+    ok((await p.textContent('#lTitle')) === 'Neste øvelse', 'K: tittel «Neste øvelse»: ' + (await p.textContent('#lTitle')));
+    ok(/✓/.test(await p.textContent('#pickGrid .nexthd')) && /Benkpress/.test(await p.textContent('#pickGrid .nexthd')), 'K: «✓ Benkpress er ferdig»: ' + (await p.textContent('#pickGrid .nexthd')));
+    const sug = await p.$eval('#pickGrid .pbtn.sug', e => ({ ex: e.dataset.ex, txt: e.textContent, top: e.getBoundingClientRect().top }));
+    const gridTop = await p.$eval('#pickGrid .pgrid', e => e.getBoundingClientRect().top);
+    ok(sug.ex === 'knebøy' && sug.top < gridTop, 'K: forslag «Knebøy» står øverst: ' + sug.txt.replace(/\s+/g, ' '));
+    const doneBtn = await p.$eval('#pickGrid .pgrid [data-ex="benkpress"]', e => ({ cls: e.className, chk: !!e.querySelector('.chk'), txt: e.textContent }));
+    ok(/done/.test(doneBtn.cls) && doneBtn.chk && /Ferdig/.test(doneBtn.txt), 'K: ferdig øvelse vises med hake og nedtonet: ' + doneBtn.txt.replace(/\s+/g, ' '));
+    await p.screenshot({ path: SHOTS + '/11-velger-forslag-og-ferdig.png' });
+    // omlasting beholder velgeren og merkingen
+    await p.reload(); await p.waitForSelector('#view-logg.on');
+    ok(await p.isVisible('#pickState') && (await p.$$('#pickGrid .pbtn.sug')).length === 1, 'K: etter omlasting: fortsatt velgeren med forslag');
+    // ferdig øvelse kan velges igjen
+    await p.click('#pickGrid .pgrid [data-ex="benkpress"]');
+    ok(await p.isVisible('#logState') && (await p.textContent('#saveSet')) === 'Lagre sett 2', 'K: ferdig øvelse kan velges igjen');
+    ok((await p.$eval('#chips [data-ex="benkpress"]', e => e.textContent)).includes('✓'), 'K: haken vises på øvelsen i bytteknappene');
+    await p.screenshot({ path: SHOTS + '/12-logg-ferdig-hake-chips.png' });
+    await p.waitForTimeout(450); await p.click('#saveSet'); await p.waitForTimeout(200);
+    act = await jget(p, 'repcam.active');
+    ok(!act.done.includes('benkpress'), 'K: nytt sett på ferdig øvelse fjerner haken');
+    // velg forslaget med ett trykk
+    await p.click('#nextEx'); await p.waitForTimeout(200);
+    await p.click('#pickGrid .pbtn.sug');
+    ok(/Knebøy/.test(await p.textContent('#lTitle')) && await p.isVisible('#logState'), 'K: trykk på forslaget åpner knebøy');
+    ok((await p.$eval('#chips [data-ex="benkpress"]', e => e.textContent)).includes('✓'), 'K: benkpress har hake i bytteknappene (øktoversikt)');
+    await p.waitForTimeout(450); await p.click('#saveSet'); await p.waitForTimeout(200);
+    await p.click('#nextEx'); await p.waitForTimeout(200);
+    const sug2 = await p.$eval('#pickGrid .pbtn.sug', e => e.dataset.ex);
+    ok(sug2 !== 'knebøy', 'K: forslag etter knebøy er en annen øvelse: ' + sug2);
+    ok((await p.$$('#pickGrid .pgrid .pbtn.done')).length === 2, 'K: to ferdige øvelser i velgeren');
+    await p.screenshot({ path: SHOTS + '/13-velger-to-ferdige.png' });
+    // avslutt: to trykk
+    await p.click('#pickGrid .pbtn.sug'); await p.click('#endBtn'); await p.click('#endBtn'); await p.waitForTimeout(400);
+    ok(!(await lsGet(p, 'repcam.active')), 'K: økta avsluttet');
+    const qk = await jget(p, 'repcam.strava.queue'); ok(qk.some(x => x.sets && x.sets.length === 3 && x.status === 'waiting'), 'K: økta i Strava-køen med 3 sett');
+    ok(errs.length === 0, 'K: ingen sidefeil ' + JSON.stringify(errs));
     await ctx.close();
     // ---- I: glemt økt fra 8.x (2 t gammel) lukkes og sendes til Strava ----
     const seen = Date.now() - 2 * 3600e3, start = new Date(seen - 20 * 60e3).toISOString();

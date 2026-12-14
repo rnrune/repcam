@@ -56,8 +56,51 @@
     if (ok(a.ex)) return a.ex; if (ok(a.manualEx)) return a.manualEx;
     const l = lastSet(store); return l && ok(exOf(l)) ? exOf(l) : null;
   }
+  // ---- 9.1: «Neste øvelse» ----
+  const exId = s => (s && s.exercise) || 'knebøy';
+  // Rekkefølgen øvelsene ble gjort i, per økt: [{ id, seq: [øvelse, ...] }], eldste økt først. Sammenhengende like slås sammen.
+  function sessionSeqs(sets) {
+    const by = new Map();
+    for (const s of sets || []) { if (!s) continue; const id = s.sessionId || 'x'; if (!by.has(id)) by.set(id, []); by.get(id).push(s); }
+    const out = [];
+    for (const [id, list] of by) {
+      list.sort((a, b) => tsOf(a) - tsOf(b));
+      const seq = []; for (const s of list) { const e = exId(s); if (seq[seq.length - 1] !== e) seq.push(e); }
+      out.push({ id, start: tsOf(list[0]), seq });
+    }
+    return out.sort((a, b) => a.start - b.start);
+  }
+  // Forslag til neste øvelse etter 'from': den som oftest kom rett etter 'from' i tidligere økter (ved likhet: sist brukt).
+  // Uten slik historikk: første av de mest brukte som ikke er 'from' og ikke er ferdig i denne økta. Aldri 'from' selv.
+  // Returnerer { ex, source: 'history'|'popular'|null, count }.
+  function suggestNext(Store, sets, from, doneIds = []) {
+    const cnt = new Map(), last = new Map();
+    for (const { start, seq } of sessionSeqs(sets)) for (let i = 0; i + 1 < seq.length; i++) {
+      if (seq[i] !== from || seq[i + 1] === from) continue;
+      const n = seq[i + 1]; cnt.set(n, (cnt.get(n) || 0) + 1); last.set(n, Math.max(last.get(n) || 0, start));
+    }
+    if (cnt.size) {
+      const best = [...cnt.keys()].sort((a, b) => cnt.get(b) - cnt.get(a) || last.get(b) - last.get(a))[0];
+      return { ex: best, source: 'history', count: cnt.get(best) };
+    }
+    const done = new Set(doneIds || []);
+    const pop = topExercises(Store, sets, 12).filter(id => id !== from);
+    const pick = pop.find(id => !done.has(id)) || pop[0] || null;
+    return { ex: pick, source: pick ? 'popular' : null, count: 0 };
+  }
+  // Ferdige øvelser i den aktive økta (lagret i økta som 'done').
+  function doneList(store) { const a = store.active(); return a && Array.isArray(a.done) ? a.done.filter(x => typeof x === 'string') : []; }
+  // Merk øvelsen som ferdig i økta. Bare hvis den har minst ett sett i økta (ellers «bare bytt»). Lagrer ingen sett. Returnerer true hvis merket.
+  function markDone(store, ex) {
+    const a = store.active(); if (!a || !ex) return false;
+    if (!sessionSets(store, ex).length) return false;
+    const d = doneList(store); if (!d.includes(ex)) d.push(ex);
+    store.touchActive({ done: d }); return true;
+  }
+  // Fjern ferdig-merket (brukes når et nytt sett lagres på øvelsen, eller ved angre av merkingen).
+  function unmarkDone(store, ex) { const d = doneList(store); if (!d.includes(ex)) return false; store.touchActive({ done: d.filter(x => x !== ex) }); return true; }
   // +/- med fast steg (kg 2,5), aldri under 0.
   const bump = (v, dir, step) => Math.max(0, round2((+v || 0) + dir * step));
-  const lib = { DEFAULT_KG, DEFAULT_REPS, STEP_KG, PAD, topExercises, latestSet, prefill, saveSet, sessionSets, lastSet, undoLast, currentEx, bump, cleanKg, cleanReps };
+  const lib = { DEFAULT_KG, DEFAULT_REPS, STEP_KG, PAD, topExercises, latestSet, prefill, saveSet, sessionSets, lastSet, undoLast, currentEx, bump, cleanKg, cleanReps, sessionSeqs, suggestNext, doneList, markDone, unmarkDone };
   if (typeof module !== 'undefined') module.exports = lib; else root.Logg = lib;
 })(this);

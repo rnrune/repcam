@@ -39,5 +39,15 @@ eq(bad.getItem('repcam.sets'), '{ikke json', 'skadet sets-verdi urørt'); ok(r5.
 // tom lagring (ny bruker)
 const empty = mem(), r6 = Migrate.run(empty); ok(!r6.backedUp && empty.getItem('repcam.schema') === '9' && Object.keys(empty.m).length === 1, 'tom lagring: bare skjemaversjon');
 // dropClipQueue: skadeløs uten IndexedDB, og kaller deleteDatabase på riktig navn
+
+// 9.0 → 9.1: data lagret av 9.0 (schema '9') skal ikke røres i det hele tatt
+{
+  const fx = fixture(), ls0 = mem(fx); Migrate.run(ls0, new Date('2026-12-14T19:00:00Z'));
+  ls0.setItem('repcam.active', JSON.stringify({ id: 's-live', start: '2026-12-14T19:30:00.000Z', ex: 'benkpress', seen: 1797276600000 }));
+  const snap = JSON.stringify(ls0.m);
+  const r = Migrate.run(ls0, new Date('2026-12-14T20:00:00Z'));
+  ok(r.skipped && JSON.stringify(ls0.m) === snap, '9.0-data (schema 9) er byte-identiske etter migreringen i 9.1');
+  eq(Logg.doneList(Store.createStore(ls0)), [], 'pågående 9.0-økt: ingen ferdige øvelser, ingen feil');
+}
 Promise.all([Migrate.dropClipQueue(null), new Promise(res => { let nm = null; const idb = { deleteDatabase: n => { nm = n; const r = {}; setTimeout(() => r.onsuccess(), 0); return r; } }; Migrate.dropClipQueue(idb).then(v => res([nm, v])); })]).then(([a, b]) => {
   eq(a, false, 'ingen IndexedDB: false uten feil'); eq(b, ['newrun-feedback', true], 'klippkøen (IndexedDB newrun-feedback) slettes'); done('test-migrate'); });

@@ -1,4 +1,4 @@
-# Newrun Lift 9.0 – manuell logging
+# Newrun Lift 9.1 – manuell logging
 
 Ingen kamera, ingen telling, ingen klipp. Velg øvelse → juster kg/reps (appen husker forrige gang) → **ett trykk** lagrer settet. «Avslutt økt» (to trykk) sender økta til Strava, uendret fra 8.x.
 
@@ -7,6 +7,8 @@ Ingen kamera, ingen telling, ingen klipp. Velg øvelse → juster kg/reps (appen
 - Valgt øvelse: kg (steg 2,5) og reps er forhåndsutfylt fra siste sett i øvelsen. Stor «Lagre sett N»-knapp nederst. Bekreftelse øverst med «Angre». Bytt øvelse med chips øverst.
 - Økta starter når første øvelse velges og avsluttes med «Avslutt økt», eller av seg selv etter 30 min uten trykk (sluttid = siste trykk).
 - Historikk (rediger/slett/legg til sett, Strava-status) og Profil (språk, tema, Strava, eksport) som før.
+
+- 9.1: «Neste øvelse» på loggskjermen kvitterer øvelsen som ferdig (hake) og åpner velgeren med forslag til neste øvelse fra rekkefølgen i historikken. Lagrer aldri et sett; uten sett bytter den bare.
 
 ## Filer
 - logg.js – loggelogikk uten DOM (mest brukt, forhåndsutfylling, lagre, angre).
@@ -20,4 +22,4 @@ node verify.js           # syntaks, statiske sjekker, enhetstester (store, strav
 node verify.js --e2e     # + Playwright (iPhone 13 stående), skjermbilder i SHOTS (standard /workspace/newrun-v9-shots)
 
 tests/fixtures/ls-858.json er et syntetisk localStorage-bilde slik 8.58 lagret det (lages av make-ls-858.js); strava-golden.json er fasit generert fra 8.58-koden (main).
-Cache: ingen service worker; alle filer har ?v=9.0 i index.html (øk ved hver endring).
+Cache: ingen service worker; alle filer har ?v=9.1 i index.html (øk ved hver endring).
